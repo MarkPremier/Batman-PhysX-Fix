@@ -887,5 +887,5 @@ Logs: `rrb-bridge/game-run-v0.4.2-ab2.log` and `-ab2-proxy.log`. Settings: `Fast
 
 ## Release v0.16.0-bridge0.4.2 (2026-12-07)
 - **GitHub pre-release:** `v0.16.0-bridge0.4.2` on commit 6732982.
-- **Asset:** `ArkhamPhysXFix-proxy0.16.0-bridge0.4.2.zip`, 381,164 bytes, SHA-256 c320f566...21f3fd. It contains the `install/` files (`PhysXLoader.dll` MD5 9a6fc35c..., `RRB.dll` MD5 DFA7666F..., ini with `CpuWorkerThreads=0` and `DebrisLog=0`) plus README.md.
+- **Asset:** `ArkhamPhysXFix-proxy0.16.0-bridge0.4.2.zip`, 381,189 bytes, SHA-256 38dcd7a9...daf135 (re-uploaded with the updated README status). It contains the `install/` files (`PhysXLoader.dll` MD5 9a6fc35c..., `RRB.dll` MD5 DFA7666F..., ini with `CpuWorkerThreads=0` and `DebrisLog=0`) plus README.md.
 - **Local copy:** the zip is in the repo root and ignored via `/*.zip` in `.gitignore`.
