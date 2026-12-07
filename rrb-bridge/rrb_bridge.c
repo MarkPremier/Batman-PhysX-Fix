@@ -25,7 +25,8 @@
 #include <stddef.h>
 #include <intrin.h>
 
-#define BRIDGE_VERSION "0.4.4"
+#define BRIDGE_VERSION "0.4.6"
+#define APEX_DEBRIS_CHANNEL 0x02000000u
 #define TC __fastcall
 typedef unsigned char BYTE_;
 #define F(p, off) (*(float *)((BYTE *)(p) + (off)))
@@ -403,7 +404,7 @@ struct Actor {
     Scene *scene;
     void *grb;              /* GRB actor; NULL while pending */
     DWORD rrbFlags;         /* bit1: desc flags bit0 (getType 2), bit0: no body */
-    int hasBody, kinematic;
+    int hasBody, kinematic, noGravity;
     float pose[12];         /* last known / creation pose */
     float linVel[3], angVel[3];
     float invMass;
@@ -419,7 +420,7 @@ struct Actor {
     int cullReason;
     float cullLimit;
     float cullPosition[3];
-    int originOnlyOutside, massOnlyOutside;
+    int originOnlyOutside, massOnlyOutside, retainedPastBounds;
 };
 
 typedef struct MirrorShape { void *nx, *grb; } MirrorShape;
@@ -468,6 +469,7 @@ struct Scene {
     LONG apiSetVel, apiSetVelRunning, apiForce, apiForceRunning, apiSetPose, apiCreateShape, apiShapePose;
     LONG cullCounts[CULL_REASON_COUNT], cullLastReport;
     LONG originOnlyOutside, massOnlyOutside;
+    LONG retainedPastBounds;
     LONG cpuMassFits, cpuMassFallbacks;
     int descLogged, statDirty;
     struct MaskStat { DWORD kind, shapeType, group, material; DWORD mask[4]; LONG count; float maxExt; } maskStat[128];
@@ -785,7 +787,7 @@ static int ConvertRrbShape(Scene *sc, const BYTE *rs, ShapeDesc *gs, Shape *wrap
 static int g_noFilter = -1, g_noComFix, g_bodyNoGravity = 1, g_noFields, g_ffNoMask;
 /* v0.4.0 stock GPU rules: RRB_CPU_CULL (bounds test on the centre of mass, as APEX's CPU path),
  * RRB_CPU_TIME (step with the CPU scene's elapsed time), RRB_NOSLEEPFIX (GRB's default sleeping) */
-static int g_cpuCull, g_cpuTime, g_noSleepFix;
+static int g_cpuCull, g_cpuTime, g_noSleepFix, g_keepWeightlessDebris;
 /* APEX's CPU chunks use sleep energy 0.5. GRB measures it about 4x lower: 2.0 on GRB gives the same
  * cut-off drift speed as PhysX 2.8.1 at 0.5 (about 0.085/s; calibrated with rrbdrive). Env RRB_SLEEP_ENERGY. */
 static float g_sleepEnergy = 2.0f;
@@ -929,7 +931,8 @@ static Actor *CreateActorFromDesc(Scene *sc, const BYTE *d)
          * fields, so the debris just floated; v0.2.2 ignored it, like the original RRB's own
          * per-body flag word, so the debris fell. v0.3 honours it and applies the force fields
          * (FieldsApply). Env RRB_BODY_GRAVITY ignores it again. */
-        if ((U(body, 0x40) & 0x01) && g_bodyNoGravity) U(a->pBody, 0x6C) |= NX_BF_DISABLE_GRAVITY;
+        a->noGravity = (U(body, 0x40) & 0x01) && g_bodyNoGravity;
+        if (a->noGravity) U(a->pBody, 0x6C) |= NX_BF_DISABLE_GRAVITY;
         if (hasConvex && F(body, 0x30) == 0 && a->density > 0) {
             /* APEX_Destructible's density-derived chunks on the game's CPU path. */
             F(a->pBody, 0x5C) = 0.01f;
@@ -1068,9 +1071,33 @@ static int BoundsReason(const BYTE *owner, const float *position, float *limit)
     return CULL_UNEXPLAINED;
 }
 
-/* APEX_Destructible's two getType calls use EBP for the owning destructible.
- * cullPosition is the translation sent to APEX by the preceding getGlobalPose. */
-static __declspec(noinline) int __stdcall TraceActorType(Actor *a, const BYTE *returnAddress, const BYTE *owner)
+static int RetainWeightlessDebris(Actor *a, const BYTE *owner, float *boundsInput)
+{
+    float inside[3], unusedLimit;
+    int axis;
+    if (!g_keepWeightlessDebris || !a->noGravity || !a->grb || !(a->mask[0] & APEX_DEBRIS_CHANNEL))
+        return 0;
+    for (axis = 0; axis < 3; axis++) {
+        float offset = F(owner, 0x1C8 + 4 * axis);
+        float low = F(owner, 0x298 + 4 * axis), high = F(owner, 0x2A4 + 4 * axis);
+        inside[axis] = offset + 0.5f * low + 0.5f * high;
+        if (!_finite(a->cullPosition[axis]) || !_finite(inside[axis]) || !(low <= high)) return 0;
+    }
+    if (BoundsReason(owner, inside, &unusedLimit) != CULL_UNEXPLAINED) return 0;
+
+    /* APEX reads this scratch translation only for the bounds comparison.
+     * Simulation and rendering continue to use the real actor pose. */
+    memcpy(boundsInput, inside, sizeof inside);
+    if (!a->retainedPastBounds) {
+        a->retainedPastBounds = 1;
+        a->scene->retainedPastBounds++;
+    }
+    return 1;
+}
+
+/* APEX passes the owning destructible in EBP. Both lists have already copied
+ * the origin to scratch floats on their verified stack layouts. */
+static __declspec(noinline) int __stdcall TraceActorType(Actor *a, const BYTE *returnAddress, const BYTE *owner, BYTE *apexStack)
 {
     int type = RA_getType(a, NULL);
     if (returnAddress != g_apexTypeReturn[0] && returnAddress != g_apexTypeReturn[1]) return type;
@@ -1081,6 +1108,11 @@ static __declspec(noinline) int __stdcall TraceActorType(Actor *a, const BYTE *r
         float originLimit;
         int originOutside = BoundsReason(owner, a->pose + 9, &originLimit) != CULL_UNEXPLAINED;
         a->cullReason = BoundsReason(owner, a->cullPosition, &a->cullLimit);
+        if (type == 1 && a->cullReason != CULL_UNEXPLAINED &&
+            RetainWeightlessDebris(a, owner, (float *)(apexStack + (returnAddress == g_apexTypeReturn[0] ? 0x2C : 0x38)))) {
+            a->cullReason = CULL_UNEXPLAINED;
+            return type;
+        }
         if (originOutside && a->cullReason == CULL_UNEXPLAINED && !a->originOnlyOutside) {
             a->originOnlyOutside = 1;
             a->scene->originOnlyOutside++;
@@ -1095,8 +1127,10 @@ static __declspec(noinline) int __stdcall TraceActorType(Actor *a, const BYTE *r
 static __declspec(naked) int TC RA_getTypeTraced(Actor *a, void *unused)
 {
     __asm {
+        lea eax, [esp + 4]
+        push eax
         push ebp
-        push dword ptr [esp + 4]
+        push dword ptr [esp + 8]
         push ecx
         call TraceActorType
         ret
@@ -1120,13 +1154,25 @@ static void BindApexBounds(void)
         0x8B, 0x50, 0x24, 0xD9, 0x5C, 0x24, 0x40, 0xFF, 0xD2, 0x83, 0xF8, 0x02,
         0x0F, 0x84, 0x80, 0x01, 0, 0, 0xF6, 0x85, 0xB8, 0x02, 0, 0, 0x80
     };
+    static const BYTE firstBoundsInput[] = {
+        0xD9, 0x44, 0x24, 0x2C, 0xD8, 0xA5, 0xC8, 0x01, 0x00, 0x00, 0xD9, 0x5C, 0x24, 0x38,
+        0xD9, 0x44, 0x24, 0x30, 0xD8, 0xA5, 0xCC, 0x01, 0x00, 0x00, 0xD9, 0x5C, 0x24, 0x3C,
+        0xD9, 0x44, 0x24, 0x34, 0xD8, 0xA5, 0xD0, 0x01, 0x00, 0x00, 0xD9, 0x5C, 0x24, 0x40
+    };
+    static const BYTE secondBoundsInput[] = {
+        0xD9, 0x44, 0x24, 0x38, 0xD8, 0xA5, 0xC8, 0x01, 0x00, 0x00, 0xD9, 0x5C, 0x24, 0x2C,
+        0xD9, 0x44, 0x24, 0x3C, 0xD8, 0xA5, 0xCC, 0x01, 0x00, 0x00, 0xD9, 0x5C, 0x24, 0x30,
+        0xD9, 0x44, 0x24, 0x40, 0xD8, 0xA5, 0xD0, 0x01, 0x00, 0x00, 0xD9, 0x5C, 0x24, 0x34
+    };
     const IMAGE_DOS_HEADER *dos;
     const IMAGE_NT_HEADERS32 *pe;
     if (!module || g_apexTypeReturn[0]) return;
     dos = (const IMAGE_DOS_HEADER *)module;
     pe = (const IMAGE_NT_HEADERS32 *)(module + dos->e_lfanew);
     if (pe->FileHeader.TimeDateStamp != 0x4A843E01 || pe->OptionalHeader.SizeOfImage != 0x92000 ||
-        memcmp(module + 0x50AC7, first, sizeof first) || memcmp(module + 0x50D7A, second, sizeof second)) {
+        memcmp(module + 0x50AC7, first, sizeof first) || memcmp(module + 0x50D7A, second, sizeof second) ||
+        memcmp(module + 0x50AFE, firstBoundsInput, sizeof firstBoundsInput) ||
+        memcmp(module + 0x50DB1, secondBoundsInput, sizeof secondBoundsInput)) {
         LOG_LIMITED(g_unimpl, 20, "APEX debris bounds: unrecognized APEX_Destructible build; using shipped pose behavior");
         return;
     }
@@ -1159,6 +1205,12 @@ static void CullStats(Scene *sc)
 {
     LONG total = 0;
     int i;
+    if (sc->retainedPastBounds) {
+        int alive = 0;
+        for (i = 0; i < sc->nActors; i++) alive += sc->actors[i]->retainedPastBounds;
+        Log("Weightless debris retention through frame %ld: %d live bridge actors, %d alive past APEX bounds, %ld kept since scene load",
+            sc->frames, sc->nActors, alive, sc->retainedPastBounds);
+    }
     for (i = 0; i < CULL_REASON_COUNT; i++) total += sc->cullCounts[i];
     if (total == sc->cullLastReport) return;
     sc->cullLastReport = total;
@@ -1926,7 +1978,11 @@ __declspec(dllexport) void *__cdecl PrbCreatePhysicsSDK(DWORD version, void *all
     Log("PrbCreatePhysicsSDK(version %08lX, allocator %p, output %p, desc {%lu, %ld})", version, alloc, out,
         desc ? desc[0] : 0, desc ? (long)desc[1] : 0);
     if (!tried) {
+        char ini[MAX_PATH];
         tried = 1;
+        snprintf(ini, sizeof ini, "%s\\ArkhamPhysXFix.ini", g_dir);
+        g_keepWeightlessDebris = GetPrivateProfileIntA("Bridge", "KeepWeightlessDebris", 0, ini) != 0;
+        Log("Weightless debris retention: %s (KeepWeightlessDebris)", g_keepWeightlessDebris ? "on" : "off");
         g_noFilter = getenv("RRB_NOFILTER") != NULL; g_noComFix = getenv("RRB_NOCOMFIX") != NULL;
         g_bodyNoGravity = getenv("RRB_BODY_GRAVITY") == NULL;
         g_noFields = getenv("RRB_NOFIELDS") != NULL; g_ffNoMask = getenv("RRB_FF_NOMASK") != NULL;

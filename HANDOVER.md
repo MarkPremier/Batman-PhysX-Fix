@@ -1,9 +1,9 @@
 # Arkham Asylum PhysX Fix: handover
 
-**Current state (2026-12-07).** Proxy v0.16.1 and GPU bridge v0.4.4 are installed.
-The proxy defaults to zero CPU worker threads. The bridge uses the stock GPU
-debris rules and validates the optional and fallback cooking DLLs. The new builds
-passed offline tests. The latest in-game replay used v0.4.3.
+**Current state (2026-12-07).** Proxy v0.16.1 is installed with local bridge v0.4.6
+and `KeepWeightlessDebris=1`. The v0.4.5 replay verified retention in Scarecrow 2.
+Version 0.4.6 applies it to matching debris on other levels and uses the stock
+allocation size cutoff. The release tag for this build is `v0.16.1-bridge0.4.6`.
 
 State as of 2026-12-07 16:15: **GPU bridge work SHELVED ("put this on ice")** after the v0.3.1 run still looked
 glitchy. v0.3.1 stays installed as `Binaries\RRB.dll`; the user chose to keep it while the work is shelved.
@@ -962,3 +962,79 @@ Logs: `rrb-bridge/game-run-v0.4.3.log` and `-proxy.log`. Bridge v0.4.3, `PhysXCo
 - Release bundle `ArkhamPhysXFix-proxy0.16.1-bridge0.4.4.zip` for tag
   `v0.16.1-bridge0.4.4` contains the two tested DLLs, the release INI and README.
   SHA-256 `C7F2B83367EF87BAE08CA024164B09CA40F498BD096BD9E8FD5425DCEA5EDF1E`.
+
+## Local bridge v0.4.5 and Scarecrow 2 debris retention (2026-12-07)
+
+- Experimental `[Bridge] KeepScarecrow2Debris=1` in the installed INI. The bridge
+  identifies the scene from the authored pull sphere and two swirl capsules.
+  It retains eligible weightless destructible chunks that would cross APEX bounds.
+  It uses the game-created actors, with the existing forces and poses. Scene
+  teardown and normal owner and actor-state releases still apply.
+- The older CPU run tracked 2,520 chunks near final-pull activation, about 1,490
+  within 40 units of the pull. Compare both figures at the same event on replay.
+  Bridge logs now report live GPU bodies and how many survived an APEX bounds
+  crossing. `DebrisLog=1` in the installed INI records the CPU-side bodies.
+- Both shipped APEX caller signatures and scratch layouts passed the focused
+  test, as did scene and actor scoping. All 51 bridge checks passed. An in-game
+  count and visual comparison are pending.
+- Installed `Binaries/RRB.dll` MD5 `8828309323177676525D7290402F630A`.
+  Set `KeepScarecrow2Debris=0` for normal stock-GPU bounds. The v0.4.4 rollback is
+  `rrb-bridge/RRB-v0.4.4.dll`. The public release and packaged DLL are v0.4.4.
+
+## Scarecrow 2 replay and local bridge v0.4.6 (2026-12-07)
+
+- The v0.4.5 replay loaded the pre-ending autosave and reached the final pull.
+  There were 2,122 GPU chunks created and zero individual releases through scene
+  teardown. The last sample recorded 1,014 that had crossed APEX bounds. The CPU
+  side tracked 75 more, for 2,197 live chunks combined. At about 3.7 seconds after
+  pull activation, 1,074 GPU and 28 CPU chunks were within 40 units of the pull.
+  The CPU reference tracked about 2,520 live and 1,490 in that range. The bridge
+  had zero queue errors. Both logs are archived as `rrb-bridge/game-run-v0.4.5*.log`.
+- Version 0.4.6 uses the same bounds behavior for dynamic GPU APEX actors with
+  gravity disabled and the debris collision channel set, regardless of scene or
+  active force fields. Gravity-driven fragments and normal owner or scene
+  releases keep their APEX behavior. Counts are logged even in scenes without
+  force fields.
+- `[Bridge] KeepWeightlessDebris=1` is enabled locally. Set it to 0 for stock
+  GPU bounds. Both configurations passed all 51 bridge checks. The focused test
+  covered both shipped APEX call sites across two scenes without force fields,
+  plus gravity-driven, unrelated, pending, and state-driven releases. In-game
+  validation on other levels is pending.
+- Installed `Binaries/RRB.dll` MD5 `D3F3EAF763DC3B3C9ED936F0EB0BF8BE`.
+  Rollback is `rrb-bridge/RRB-v0.4.5.dll` with `KeepScarecrow2Debris=1`.
+
+## Local bridge v0.4.7 and minimum GPU debris size (2026-12-07)
+
+- The v0.4.5 replay created 2,122 GPU actors and released zero. During the
+  shatter, CPU scene actor releases rose from 97 to 369. CPU fallback had only
+  eight releases over the corresponding creation window. The event totals
+  include other actors. Temporary parents or alternate fracture paths are
+  plausible, with per-fragment identity still unverified.
+- In the stock APEX destructible creation function, the GPU route at +4E91C
+  requires enabled RRB, a positive actor budget, the deepest chunk level, and
+  the authored minimum scaled AABB dimension on all three axes (+4E955).
+  The observed allocation of 2,122 was below the logged 3,500 budget.
+- `[Bridge] WeightlessGpuMinExtentPercent=50` applies half the authored size
+  cutoff to eligible dynamic, gravity-disabled actors with the debris collision
+  channel in the shape template. For a threshold of 0.50 the routing test uses
+  0.25. The remaining APEX gates and the actual fragment geometry are retained.
+  Set the option to 100 for the stock cutoff.
+- The focused test executed the shipped three-axis comparison with the stock
+  and adjusted thresholds. It covered otherwise identical gravity-driven,
+  kinematic and unrelated actors and verified byte-for-byte hook rollback.
+  The standard bridge driver passed all 51 checks. The next replay will show
+  whether more bodies enter GRB and whether the combined live count increases.
+- Installed `Binaries/RRB.dll` MD5 `6A31ADCF956883070F515CD90DA5B626`.
+  The rollback DLL is `rrb-bridge/RRB-v0.4.6.dll`.
+
+## v0.4.7 replay and rollback to v0.4.6 (2026-12-07)
+
+- The smaller cutoff replay created 2,333 GPU chunks with none released,
+  compared with 2,122 in the prior retention replay. Both runs mirrored 1,791
+  statics and reported no skipped shapes. The user saw debris clip through
+  terrain. The logs contain aggregate motion and cannot identify the contact
+  or the affected chunks.
+- Restored the tested v0.4.6 DLL, MD5 `D3F3EAF763DC3B3C9ED936F0EB0BF8BE`.
+  Removed the experimental size-routing patch from source and its INI setting.
+  `KeepWeightlessDebris=1` remains enabled. Archived the experimental binary
+  and both replay logs under `rrb-bridge/`.

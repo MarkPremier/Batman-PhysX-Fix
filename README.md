@@ -5,7 +5,7 @@ This fixes PhysX slowdowns, crashes and inaccuracies in *Batman: Arkham Asylum* 
 1. **`PhysXLoader.dll` (proxy):** loads in front of NVIDIA's PhysX loader. It fixes the CPU-side PhysX bottlenecks and logs what PhysX does.
 2. **`RRB.dll` (GPU bridge):** replaces the game's GPU rigid-body module. The original `RRB.dll` is a CUDA 3.0 binary with kernels only for sm_1x and sm_20 GPUs and no PTX, so it can't run on any modern NVIDIA card, and the game silently falls back to the CPU. The bridge runs the same debris on NVIDIA's later GPU rigid-body library (`GRB_1_x86.dll`) and follows the original solver's rules.
 
-> **Status: experimental.** The proxy has been used through full play sessions. The GPU bridge has been played in game through Scarecrow's second and third nightmares at 60 fps. In-game testing of v0.4.3 confirmed the 2.8.1 cooking path. v0.4.4 validates both cooking paths and checks the private copy against the current source. See `HANDOVER.md` for the full development log.
+> **Status: experimental.** The proxy has been used through full play sessions. The GPU bridge has been played in game through Scarecrow's second and third nightmares. The Scarecrow 2 replay verified weightless debris retention in v0.4.5. Version 0.4.6 applies it to matching debris across levels and passed all 51 bridge checks. In-game checks on other levels are pending. See `HANDOVER.md` for the full development log.
 
 ## What it fixes
 
@@ -13,7 +13,7 @@ This fixes PhysX slowdowns, crashes and inaccuracies in *Batman: Arkham Asylum* 
 |---|---|---|
 | Frame rate collapses during the debris pile-up at the end of Scarecrow's second nightmare | PhysX 2.8.1 checked every contact against every dropped broad-phase pair (O(N×M)). This becomes a hash lookup with the same result. The small-hull projection gets an SSE version (bit-identical, about twice as fast). Optional CPU worker threads exist but are off by default, because they break the comet-rock wall smash in Scarecrow's third nightmare. | proxy |
 | Crash when leaving the Morgue after Scarecrow 1 ("General protection fault" in `APEX_release.dll`) | PhysX's QuickLoad allocator hands its loading-thread-only memory pool to the render thread because of a broken thread check. The fix restores the check and adds a heap fallback when the pool is full. | proxy (passes its unit test; the crash hasn't recurred, so it's not yet confirmed in game) |
-| GPU PhysX debris runs on the CPU on modern GPUs | A replacement `RRB.dll` on GRB_1 with the stock GPU path's rules: APEX's fixed 1/60 step, removal by actor origin, the game's force fields and groups masks, and the original solver's contact material (friction 0.5, no bounce) | bridge |
+| GPU PhysX debris runs on the CPU on modern GPUs | A replacement `RRB.dll` on GRB_1 uses APEX's fixed 1/60 step, the game's force fields and groups masks, and the original solver's contact material (friction 0.5, no bounce). The release INI enables weightless debris retention across levels. | bridge |
 | Diagnosing all of the above | Logging, PhysX error capture, crash minidumps, a debris and force-field log | proxy |
 
 Each proxy patch checks a byte signature first. If your PhysX core doesn't match, the patch is skipped and the log says so.
@@ -44,6 +44,10 @@ Each proxy patch checks a byte signature first. If your PhysX core doesn't match
 - Optionally delete `%TEMP%\ArkhamPhysXFix\`, which holds the bridge's private copy of the cooking DLL.
 
 The game never shipped its own `PhysXLoader.dll` in `Binaries`, so without the proxy it uses NVIDIA's system loader again.
+
+### Weightless debris retention
+
+`KeepWeightlessDebris=1` under `[Bridge]` in `ArkhamPhysXFix.ini` allows dynamic, weightless APEX debris on the GPU to survive bounds crossings. The original GPU eligibility sizes, gravity-driven debris rules and scene cleanup apply. Set it to `0` to restore the original GPU bounds removal.
 
 ### Bridge options (environment variables, for testing)
 
