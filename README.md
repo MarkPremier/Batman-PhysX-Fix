@@ -5,7 +5,7 @@ This fixes PhysX slowdowns, crashes and inaccuracies in *Batman: Arkham Asylum* 
 1. **`PhysXLoader.dll` (proxy):** loads in front of NVIDIA's PhysX loader. It fixes the CPU-side PhysX bottlenecks and logs what PhysX does.
 2. **`RRB.dll` (GPU bridge):** replaces the game's GPU rigid-body module. The original `RRB.dll` is a CUDA 3.0 binary with kernels only for sm_1x and sm_20 GPUs and no PTX, so it can't run on any modern NVIDIA card, and the game silently falls back to the CPU. The bridge runs the same debris on NVIDIA's later GPU rigid-body library (`GRB_1_x86.dll`) and follows the original solver's rules.
 
-> **Status: experimental.** The proxy has been used through full play sessions. The GPU bridge has been played in game through Scarecrow's second and third nightmares at 60 fps (v0.4.2 through the third, several runs), and it passes its 51-check test driver. v0.4.3 only changes how the bridge finds a cooking DLL (see Requirements). It passes the same 51 checks with identical results, but hasn't been played in game yet. See `HANDOVER.md` for the full development log.
+> **Status: experimental.** The proxy has been used through full play sessions. The GPU bridge has been played in game through Scarecrow's second and third nightmares at 60 fps (v0.4.2 through the third, several runs), and it passes its 51-check test driver. v0.4.3 only changes how the bridge finds a cooking DLL (see Requirements). It passes the same 51 checks with identical results, and in game, using the 2.8.1 cooking DLL, it matches v0.4.2. See `HANDOVER.md` for the full development log.
 
 ## What it fixes
 

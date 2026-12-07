@@ -908,3 +908,33 @@ Logs: `rrb-bridge/game-run-v0.4.2-ab2.log` and `-ab2-proxy.log`. Settings: `Fast
 - **Commit d32c10c:** bridge v0.4.3 source, `install/RRB.dll` = v0.4.3 (MD5 E3A130A8...), and the README (the 2.8.4 cooking DLL is optional, plus uninstall and env notes).
 - **GitHub pre-release:** `v0.16.0-bridge0.4.3`. Asset `ArkhamPhysXFix-proxy0.16.0-bridge0.4.3.zip`, 382,443 bytes, SHA-256 3190819d...ff0ea02.
 - **Still not played in game:** the user's own install has v0.4.2 plus PhysXCooking284.dll. The release notes say so and link v0.4.2 as the fallback.
+- **Installed for the in-game test (2026-12-07, user "Yes, install it"):**
+  - `Binaries\RRB.dll` = v0.4.3 (MD5 E3A130A8...).
+  - `Binaries\PhysXCooking284.dll` renamed to `PhysXCooking284.dll.aside`, so the 2.8.1 fallback runs. An identical copy is in `rrb-bridge\`.
+  - The ini is unchanged: `CpuWorkerThreads=0`, the lookup patches on, `DebrisLog=1`.
+  - **Rollback:** copy `rrb-bridge/RRB-v0.4.2.dll` to `Binaries\RRB.dll` and rename the `.aside` file back.
+
+## v0.4.3 game run: 2.8.1 cooking fallback in game (2026-12-07 21:47–21:49). Works
+Logs: `rrb-bridge/game-run-v0.4.3.log` and `-proxy.log`. Bridge v0.4.3, `PhysXCooking284.dll` renamed aside. The user reports "looks fine".
+- **Fallback taken:**
+  - `no 2.8.4 cooking DLL ... using a private copy`;
+  - `cooking: %TEMP%\ArkhamPhysXFix\PhysXCooking281-rrb.dll`;
+  - `GRB asked for the cooking library (version 02080400): refused, 2.8.1 interface -> ...`;
+  - GRB on the RTX 4080 SUPER for every scene.
+  - 2,314 game convex meshes converted, plus 9 triangle meshes, as in v0.4.2. No failures or exceptions.
+- **Section:** the slot had autosaved at the comet wall during A/B run 2, so this run loaded at that checkpoint and continued 30 s further into the next wave.
+- **Matches the v0.4.2b restart at the same checkpoint:**
+
+  | Seconds after load | v0.4.2b | v0.4.3 |
+  |---|---|---|
+  | 8 | 250 moving at 11.82 | 250 at 11.88 |
+  | 9 | 308 at 12.84 | 308 at 12.86 |
+  | 12 | 494 at 12.64 | 491 at 12.65 |
+
+  - The game drives the chunks (speed about 12.7, force fields).
+  - One chunk released below the z bound at 21:48:51.
+  - The next wave at +33 s grows 940 → 1,253, with 3 releases below the x bound.
+- **Frames:**
+  - 60 fps (16.5 ms) except the usual load hitch 4 s after the checkpoint load (21:48:31–32, worst frame 525 ms; v0.4.2 runs show the same);
+  - GPU 3D about 50% during the 1,253-chunk wave.
+- **Conclusion:** the 2.8.1 cooking path works in game, so the 2.8.4 DLL is optional. The install is left as is: v0.4.3 with `PhysXCooking284.dll.aside`.
