@@ -11,7 +11,7 @@ This fixes PhysX slowdowns, crashes and inaccuracies in *Batman: Arkham Asylum* 
 
 | Problem | Fix | Where |
 |---|---|---|
-| Frame rate collapses during the debris pile-up at the end of Scarecrow's second nightmare | PhysX 2.8.1 checked every contact against every dropped broad-phase pair (O(N×M)). This becomes a hash lookup with the same result. The small-hull projection gets an SSE version (bit-identical, about twice as fast), and the CPU scene gets worker threads. | proxy |
+| Frame rate collapses during the debris pile-up at the end of Scarecrow's second nightmare | PhysX 2.8.1 checked every contact against every dropped broad-phase pair (O(N×M)). This becomes a hash lookup with the same result. The small-hull projection gets an SSE version (bit-identical, about twice as fast). Optional CPU worker threads exist but are off by default, because they break the comet-rock wall smash in Scarecrow's third nightmare. | proxy |
 | Crash when leaving the Morgue after Scarecrow 1 ("General protection fault" in `APEX_release.dll`) | PhysX's QuickLoad allocator hands its loading-thread-only memory pool to the render thread because of a broken thread check. The fix restores the check and adds a heap fallback when the pool is full. | proxy (passes its unit test; the crash hasn't recurred, so it's not yet confirmed in game) |
 | GPU PhysX debris runs on the CPU on modern GPUs | A replacement `RRB.dll` on GRB_1 with the stock GPU path's rules: APEX's fixed 1/60 step, removal by actor origin, the game's force fields and groups masks, and the original solver's contact material (friction 0.5, no bounce) | bridge |
 | Diagnosing all of the above | Logging, PhysX error capture, crash minidumps, a debris and force-field log | proxy |

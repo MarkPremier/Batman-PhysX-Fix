@@ -83,7 +83,7 @@ Toolchain: VS 2026 Community (18). The 2019 BuildTools install has no C++ tools.
 |---|---|---|---|
 | Logging, error capture, crash dumps (max 3), module list | always | on | PhysX errors/asserts de-duplicated with counts; exceptions get module+offset, a stack and a minidump |
 | Assert → continue | always | on | If PhysX asserts and the game answers "breakpoint" (int3 = instant crash in shipping builds), the proxy answers "continue" and logs it |
-| CPU worker threads | `[PhysX] CpuWorkerThreads` | -1 (auto: 12+ cores → 4) | Sets NX_SF_ENABLE_MULTITHREAD + internalThreadCount on software scenes in createScene |
+| CPU worker threads | `[PhysX] CpuWorkerThreads` | ini 0 since 2026-12-07 (the code default when the key is missing is still -1, auto: 12+ cores → 4). Must stay 0: see "A/B run 2" | Sets NX_SF_ENABLE_MULTITHREAD + internalThreadCount on software scenes in createScene |
 | Fast lost-pair lookup (v0.6) | `[PhysX] FastPairLookup` | 1 | Patches RVA bf7c4/bf864. PhysX 2.8.1 scanned every broadphase lost pair for every interaction (O(N×M), the real pile-up hot spot). Replaced with a per-thread hash; same result. Unit test: 6M queries, 0 mismatches |
 | SSE hull projection (v0.9) | `[PhysX] FastHullProjection` | 1 | jmp at RVA 206a64 (brute path of 2068a0, hulls under 32 vertices). Bit-identical under x87 PC24, 2.15× faster per call. Test: scratchpad `lptest\hulltest.c` |
 | QuickLoad allocator thread fix (v0.13) | `[PhysX] QuickLoadThreadFix` | 1 | Morgue crash fix: points PhysXExtensions.dll's `GetCurrentThread` import (IAT RVA 1b008, used only by QuickLoad) at a function that returns the real thread ID, and patches allocator vtable slots 2/3/4 (RVA 1b708..1b710) to fall back to the normal heap when the load arena is full. Logs "QuickLoad: ..." lines on changes |
@@ -813,3 +813,74 @@ Applying material 1's values to GRB material 0 (0.7 / 0.7 / 0.3, multiply/max) w
 - **Reference video:** the user supplied a 480p 2009 GPU capture of the Scarecrow fight (their Desktop, `YTSave.to_..._NVIDIA-PhysX-Enabled_001_480p(1).mp4`).
   - At 22–25 s, the floor tiles break into a dense pile that the vortex drags and swirls. Pieces clump; no visible bouncing.
   - That fits low or zero restitution, but 480p/30 fps can't measure friction or bounce.
+
+## v0.4.2 game run (Scarecrow 3 from the start, 2026-12-07 20:55–21:00)
+
+Logs: `rrb-bridge/game-run-v0.4.2.log`, `rrb-bridge/game-run-v0.4.2-proxy.log`.
+- **Save:** the user's own "Scarecrows Third Nightmare" save (Desktop `Third Nightmare` folder) was copied into slot 4 (`Save3.sgd`). It was restored again after the run, at the user's request.
+- **Settings active:** contact material 0.5 / 0.5 / 0, origin removal, fixed 1/60 step, energy sleep. No exceptions in either log.
+- **Debris waves spawned normally from this save:**
+  - 960 debris at 20:56:37;
+  - a quiet stretch where the 24 remaining pieces all fell asleep;
+  - then 570 → 975 → 1,325 debris at 20:58:28–20:58:57.
+  - Main scene totals: 12,478 frames, 2,266 created, 986 released, almost all (938) below the z bound, falling off the floating platforms.
+- **Same as v0.3.8 Scarecrow 3:** 2,250 created, 958 released, the same wave sizes, and sleeping counts that rise the same way (61 at the end vs 53).
+  - The new material doesn't change the overall flow; force fields drive this debris (700–1,300 forces per step).
+- **Frame pacing during the waves (20:58–21:00):** PhysX steps every 16.5 ms on average, with a worst frame of 23 ms. GPU 3D load is about 50%.
+- **Long pauses in the log:** the 51 s and 33 s gaps (20:56:26, 20:57:25) are a level load and a pause, not stalls.
+
+## Scarecrow 3 comet rocks vs the breakable wall (user report, 2026-12-07)
+
+**User report:** on a checkpoint restart the comet-like rocks hit the wall and break it (their recording, 21:06:54–21:07:12). On a normal first pass they "hit too early and bounce off before the wall breaks".
+
+Logs: `rrb-bridge/game-run-v0.4.2b.log` and `-proxy.log` (first pass 21:04, restarts 21:06:30, 21:06:56, 21:08:06), plus the first passes in `game-run-v0.3.8*` and `game-run-v0.4.2*`.
+
+- **The rocks:** 22 CPU sphere actors (radius about 1.9, groupsMask word 0 = 0x100). The game drives them with `setLinearVelocity` from `ShippingPC-BmGame.exe+5d580d` (about 1,340 calls/s = 22 × 60), and force fields #6/#7 (field mask 0x100) push them. The bridge only mirrors them as kinematic proxies.
+- **The wall:** a CPU APEX destructible until it fractures. Only the chunks go to the bridge (494 RRB actors). So the bridge has no part in whether a rock impact breaks it.
+- **Restarts (all three the same):** rocks start, then about 2.5 s later the wall breaks **progressively** while the rocks are still flying at full rate: 250 → 308 → 493 chunks over about 3 s. This is the impact-driven look in the recording.
+- **First passes (v0.3.8, v0.4.2, v0.4.2b, all the same):** the rocks fly at full rate for about 4 s, then their velocity calls drop (they have hit and stopped being steered). About 1 s later the **whole wall breaks at once** (546 chunks in one second, 21:04:31.66). Fields #6/#7 have already been switched off by then (on for 5.7 s). This looks like a scripted fallback break after impact damage never landed.
+- **Not the cause:** the CPU step is identical in both (dt 0.0161 at 16.5 ms frames), and the bridge version doesn't matter (0.3.8 to 0.4.2b).
+- **First-pass-only state:** about 25 game-driven CPU pieces (of 54 tracked) sink through the floor at a steady 12/s at 21:03:30–21:03:37 and then free-fall forever (z −36,000 by the wall break), plus about 3,000 CPU actors vs fewer after a restart. These are probably the scripted pieces, not bridge debris.
+- **No reference yet:** no CPU-only log covers this section (the `cpu-reference-*` runs never reach it), so whether the first-pass bounce is stock is unknown.
+- **Proposed A/B (user's call):** play the first pass once with `FastPairLookup=0`, `FastHullProjection=0` and `CpuWorkerThreads=0` (these are the proxy's CPU-scene changes; its logging stays on).
+  - Progressive break → one of those patches is responsible; then bisect.
+  - Still bouncing → not the proxy; then the original RRB.dll (CPU fallback) run would show whether it's stock.
+- **A/B set up (2026-12-07, user approved):** the installed `Binaries\ArkhamPhysXFix.ini` now has `CpuWorkerThreads=0`, `FastPairLookup=0` and `FastHullProjection=0`. QuickLoadThreadFix and DebrisLog are unchanged, and so is the bridge (v0.4.2).
+  - The previous ini is saved in the session scratchpad as `ArkhamPhysXFix.ini.before-ab`.
+  - **Restore after the test:** set the three values back to -1, 1 and 1.
+  - Expect the Scarecrow 2 debris pile to run slower while these are off.
+
+### A/B run 1: CPU patches off (2026-12-07 21:18–21:20). The rocks break the wall on a first pass
+Logs: `rrb-bridge/game-run-v0.4.2-ab1.log` and `-ab1-proxy.log`. Settings: `CpuWorkerThreads=0`, `FastPairLookup=0`, `FastHullProjection=0`; the proxy log confirms all three were off. Bridge v0.4.2. Played from the Desktop "Scarecrows Third Nightmare" save. The user reports "it seemed to work fine".
+- **Comet section, first pass:**
+  - fields #6/#7 on at 21:20:16.298; rocks start about 21:20:17.2;
+  - the wall starts fracturing at 21:20:19.4, about 2.2 s after the rocks start, while the rocks are still at full rate (1,341–1,360 calls/s);
+  - RRB chunks 22 → 45 → 316 → 487 → 510 over about 3 s, the same progressive, impact-driven break as the restarts;
+  - fields #6/#7 off at 21:20:22.059, after the break.
+- **Conclusion:** all three earlier first passes with the patches on bounced, and this one with them off broke. So one of the proxy's CPU patches causes the first-pass bounce. It's not stock behaviour and not the bridge.
+- **Prime suspect:** `CpuWorkerThreads`. It turns on `NX_SF_ENABLE_MULTITHREAD` (4 internal threads), and the game installs a contact-modify callback (`contactModify 025dcae4` in createScene) that then runs on PhysX worker threads with a different island/solver order. The other two patches are pure lookups that were tested for identical results.
+- **Other checks:** no errors or exceptions in either log. Frames: CPU step interval 16.5–16.8 ms, worst 31.5 ms during the break. The main scene totals 3,543 frames, 1,416 created, 906 released.
+- **Run 2 set up:** the installed ini now has `FastPairLookup=1`, `FastHullProjection=1` and `CpuWorkerThreads=0`.
+
+### A/B run 2: only CpuWorkerThreads off (2026-12-07 21:24–21:26). Worker threads confirmed as the cause
+Logs: `rrb-bridge/game-run-v0.4.2-ab2.log` and `-ab2-proxy.log`. Settings: `FastPairLookup=1` and `FastHullProjection=1` (both "applied" in the proxy log), `CpuWorkerThreads=0` ("scene left unchanged"). Played from the same save. The user reports "seems to work".
+- **Comet section, first pass:**
+  - rocks start about 21:25:50.9; field #6 on at 21:25:50.124;
+  - the wall fractures from about 21:25:53.4 while the rocks are still at full rate (1,360 calls/s), progressively over about 3 s;
+  - field #6 off at 21:25:55.857, after the break.
+  - This matches the restarts and A/B run 1.
+- **Other checks:** no errors or exceptions. The main scene totals 3,452 frames, 1,419 created, 894 released.
+- **Cause:** `CpuWorkerThreads` (NX_SF_ENABLE_MULTITHREAD). With it on, the game's rock impacts stop damaging the APEX wall on a first pass. The two lookup patches are cleared.
+- **Change:**
+  - `CpuWorkerThreads=0` in both the installed `Binaries\ArkhamPhysXFix.ini` and `install/ArkhamPhysXFix.ini`, with a warning in the ini comment;
+  - README updated.
+  - The proxy's built-in default (used only when the ini key is missing) is still -1. Changing it needs a proxy rebuild (not done).
+- **Scarecrow 2 pile:** the lost-pair lookup was the real hot spot (O(N×M)), and with the bridge the pile runs on the GPU anyway. Worker threads weren't needed there.
+
+### Are FastPairLookup / FastHullProjection still needed with the GPU bridge? (2026-12-07)
+- **Lost-pair lookup:** the compares it avoids peak at 0.0–0.5 million/s in every bridge run, including the Scarecrow 2 pile replays (v0.3.2–v0.4.1) and S3 runs with up to 33 lost pairs per update. The CPU fallback (`cpu-reference-v0.16.log`) peaks at 3,038 million/s with 8,211 lost pairs per update.
+- **CPU step with the bridge:** about 1.4 ms per step through S3 with or without the patches (A/B run 1 vs run 2). The 15–22 ms one-second peaks are a level-load hitch present in every configuration.
+- **Conclusion:** with the bridge working, neither patch does measurable work. They are kept on as a safety net:
+  - if the bridge fails to start (for example, no PhysXCooking284.dll), the debris falls back to the CPU and the Scarecrow 2 pile needs them again;
+  - proxy-only users need them;
+  - run 2 showed they don't affect the comet rocks.
