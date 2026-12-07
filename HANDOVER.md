@@ -889,3 +889,17 @@ Logs: `rrb-bridge/game-run-v0.4.2-ab2.log` and `-ab2-proxy.log`. Settings: `Fast
 - **GitHub pre-release:** `v0.16.0-bridge0.4.2` on commit 6732982.
 - **Asset:** `ArkhamPhysXFix-proxy0.16.0-bridge0.4.2.zip`, 381,189 bytes, SHA-256 38dcd7a9...daf135 (re-uploaded with the updated README status). It contains the `install/` files (`PhysXLoader.dll` MD5 9a6fc35c..., `RRB.dll` MD5 DFA7666F..., ini with `CpuWorkerThreads=0` and `DebrisLog=0`) plus README.md.
 - **Local copy:** the zip is in the repo root and ignored via `/*.zip` in `.gitignore`.
+
+## Bridge v0.4.3: no 2.8.4 cooking DLL needed (2026-12-07, built, not installed)
+- **Why:** NVIDIA's 2.8.4 `PhysXCooking.dll` can't go in the public repo or release. The user's copy came from another game's install, and redistributing it isn't licensed. So could the bridge do without it?
+- **Finding:** the PhysX System Software's own 2.8.1 `Engine\v2.8.1\PhysXCooking.dll`, which every user already has, exports the same functions (`NxInitCooking`, `NxCookConvexMesh`, `NxCookTriangleMesh`, `NxGetCookingInterface`). The 2.8.4 core loads 2.8.1-cooked meshes.
+  - **Only snag:** GRB asks `NxGetCookingLib(0x02080400)` and the 2.8.1 DLL refuses that version (NULL → crash in rrbdrive). The bridge's `NxGetCookingLib` hook now retries with 0x02080100.
+- **Result:** rrbdrive gives 51/51 with either DLL, and the outputs are **identical** apart from frame timing: every resting height, position, push row and force-field acceleration.
+  - Outputs: `out/drive_v043.txt` (2.8.4) and `out/drive_v043_cook281.txt` (2.8.1 fallback).
+- **Search order in v0.4.3:**
+  1. `RRB_COOKING284` env, or `PhysXCooking284.dll` next to RRB.dll (unchanged, still preferred when present);
+  2. otherwise the 2.8.1 DLL (`RRB_COOKING281` env, or the PhysX System Software path).
+- **Private copy:** the game itself has that 2.8.1 DLL loaded (via its NxCooking.dll), and cooking keeps global state: init/close, and the cooking params GRB sets for its triangle-mesh recipe. So the bridge copies it to `%TEMP%\ArkhamPhysXFix\PhysXCooking281-rrb.dll` and loads that, a separate module. The DLL imports only KERNEL32 and WSOCK32 (static CRT), so the copy loads anywhere.
+- **MD5** E3A130A8DEAB0615CDB506F624865EB8, saved as `rrb-bridge/RRB-v0.4.3.dll`.
+- **Not yet played in game.** To test the fallback in game: install v0.4.3 and move `Binaries\PhysXCooking284.dll` aside. The log should show `using a private copy` and the `refused, 2.8.1 interface` line.
+- **Rollback:** `rrb-bridge/RRB-v0.4.2.dll`, plus put PhysXCooking284.dll back.

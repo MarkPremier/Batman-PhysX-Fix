@@ -5,7 +5,7 @@ This fixes PhysX slowdowns, crashes and inaccuracies in *Batman: Arkham Asylum* 
 1. **`PhysXLoader.dll` (proxy):** loads in front of NVIDIA's PhysX loader. It fixes the CPU-side PhysX bottlenecks and logs what PhysX does.
 2. **`RRB.dll` (GPU bridge):** replaces the game's GPU rigid-body module. The original `RRB.dll` is a CUDA 3.0 binary with kernels only for sm_1x and sm_20 GPUs and no PTX, so it can't run on any modern NVIDIA card, and the game silently falls back to the CPU. The bridge runs the same debris on NVIDIA's later GPU rigid-body library (`GRB_1_x86.dll`) and follows the original solver's rules.
 
-> **Status: experimental.** The proxy has been used through full play sessions. The GPU bridge has been played in game through Scarecrow's second and third nightmares at 60 fps (v0.4.2 through the third, several runs), and it passes its 51-check test driver. See `HANDOVER.md` for the full development log.
+> **Status: experimental.** The proxy has been used through full play sessions. The GPU bridge has been played in game through Scarecrow's second and third nightmares at 60 fps (v0.4.2 through the third, several runs), and it passes its 51-check test driver. v0.4.3 only changes how the bridge finds a cooking DLL (see Requirements). It passes the same 51 checks with identical results, but hasn't been played in game yet. See `HANDOVER.md` for the full development log.
 
 ## What it fixes
 
@@ -25,8 +25,8 @@ Each proxy patch checks a byte signature first. If your PhysX core doesn't match
   - the PhysX 2.8.1 core the game uses: `...\NVIDIA Corporation\PhysX\Engine\v2.8.1\`;
   - for the GPU bridge, the PhysX 2.8.4 core (`Engine\549B931E903E\`) and `GRB_1_x86.dll` (`Engine\07022E82A068\`).
 - **For the GPU bridge only:**
-  - an NVIDIA GPU with a current driver;
-  - a **PhysX 2.8.4 `PhysXCooking.dll`** (version 2.8.4.x), renamed to `PhysXCooking284.dll` and placed next to `RRB.dll`. It's NVIDIA's file and **is not included here**. The PhysX system software doesn't install one; several games from that era ship it in their own folders.
+  - an NVIDIA GPU with a current driver. Nothing else is needed: the bridge converts the debris and level shapes for the GPU with the PhysX System Software's own 2.8.1 `PhysXCooking.dll`. It loads a private copy from `%TEMP%\ArkhamPhysXFix\`, so it doesn't share the game's copy. The simulation itself runs on the GPU either way.
+  - *Optional:* if you have a PhysX 2.8.4 `PhysXCooking.dll`, rename it to `PhysXCooking284.dll` and put it next to `RRB.dll`; the bridge uses it instead. Both give identical results in the test driver. It's NVIDIA's file and is not included here.
 
 ## Install
 
@@ -36,12 +36,12 @@ Each proxy patch checks a byte signature first. If your PhysX core doesn't match
    - `PhysXLoader.dll`: the proxy;
    - `ArkhamPhysXFix.ini`: the proxy settings, each documented in the file;
    - `RRB.dll`: the GPU bridge (skip it if you only want the proxy).
-4. For the bridge, also put `PhysXCooking284.dll` into `Binaries\` (see Requirements).
-5. Play. The logs go to `Binaries\ArkhamPhysXFix.log` (proxy) and `Binaries\RRB-bridge.log` (bridge).
+4. Play. The logs go to `Binaries\ArkhamPhysXFix.log` (proxy) and `Binaries\RRB-bridge.log` (bridge).
 
 **Uninstall:**
-- Delete `PhysXLoader.dll`, `ArkhamPhysXFix.ini` and `PhysXCooking284.dll` from `Binaries\`.
+- Delete `PhysXLoader.dll` and `ArkhamPhysXFix.ini` from `Binaries\` (and `PhysXCooking284.dll`, if you added one).
 - Put your original `RRB.dll` back.
+- Optionally delete `%TEMP%\ArkhamPhysXFix\`, which holds the bridge's private copy of the cooking DLL.
 
 The game never shipped its own `PhysXLoader.dll` in `Binaries`, so without the proxy it uses NVIDIA's system loader again.
 
@@ -52,14 +52,14 @@ The game never shipped its own `PhysXLoader.dll` in `Binaries`, so without the p
 | `RRB_MATERIAL=dyn,static,restitution` | Contact material. Default `0.5,0.5,0`, the original RRB solver's fixed values. |
 | `RRB_CPU_CULL`, `RRB_CPU_TIME`, `RRB_NOSLEEPFIX` | Use the CPU fallback's rules instead of the stock GPU path's: removal by centre of mass, the CPU scene's step time, and GRB's default sleeping. |
 | `RRB_SLEEP_ENERGY` | GRB sleep-energy threshold for debris chunks (default 2.0, calibrated to APEX's CPU value of 0.5). |
-| `RRB_GRB_DLL`, `RRB_PHYSXCORE284`, `RRB_COOKING284` | Override the paths to GRB_1, the 2.8.4 core and the 2.8.4 cooking DLL. |
+| `RRB_GRB_DLL`, `RRB_PHYSXCORE284`, `RRB_COOKING284`, `RRB_COOKING281` | Override the paths to GRB_1, the 2.8.4 core, an optional 2.8.4 cooking DLL, and the 2.8.1 cooking DLL the bridge copies when there's no 2.8.4 one. |
 
 ## Build
 
 You need Visual Studio with the C++ x86 tools.
 
 - `build.cmd` builds `PhysXLoader.dll` (from `physxloader_proxy.c`).
-- `rrb-bridge\build.cmd` builds `rrb-bridge\out\RRB.dll` and the `rrbdrive.exe` test driver. Run the driver with `RRB_COOKING284` pointing to a 2.8.4 cooking DLL. It compares the bridge against real PhysX 2.8.1.
+- `rrb-bridge\build.cmd` builds `rrb-bridge\out\RRB.dll` and the `rrbdrive.exe` test driver. The driver compares the bridge against real PhysX 2.8.1. Set `RRB_COOKING284` to test with a 2.8.4 cooking DLL; without one, it uses the 2.8.1 fallback.
 - `tests\` has the unit tests: the force-field evaluator against real PhysX 2.8.1, the hull patch, the QuickLoad fix, and the debris log.
 - `grb-harness\` has the standalone GRB_1 experiments the bridge was built from.
 
