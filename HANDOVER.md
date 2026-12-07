@@ -903,3 +903,8 @@ Logs: `rrb-bridge/game-run-v0.4.2-ab2.log` and `-ab2-proxy.log`. Settings: `Fast
 - **MD5** E3A130A8DEAB0615CDB506F624865EB8, saved as `rrb-bridge/RRB-v0.4.3.dll`.
 - **Not yet played in game.** To test the fallback in game: install v0.4.3 and move `Binaries\PhysXCooking284.dll` aside. The log should show `using a private copy` and the `refused, 2.8.1 interface` line.
 - **Rollback:** `rrb-bridge/RRB-v0.4.2.dll`, plus put PhysXCooking284.dll back.
+
+## Release v0.16.0-bridge0.4.3 (2026-12-07, user: "do this, it can be pushed")
+- **Commit d32c10c:** bridge v0.4.3 source, `install/RRB.dll` = v0.4.3 (MD5 E3A130A8...), and the README (the 2.8.4 cooking DLL is optional, plus uninstall and env notes).
+- **GitHub pre-release:** `v0.16.0-bridge0.4.3`. Asset `ArkhamPhysXFix-proxy0.16.0-bridge0.4.3.zip`, 382,443 bytes, SHA-256 3190819d...ff0ea02.
+- **Still not played in game:** the user's own install has v0.4.2 plus PhysXCooking284.dll. The release notes say so and link v0.4.2 as the fallback.
