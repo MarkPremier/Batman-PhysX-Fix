@@ -1,0 +1,62 @@
+usage: grbtest [boxes|cubes|debris] [actors=3000] [steps=360] [friction=0.5 (<0 = none)] [skin=0.025] [gpu|cpu] [level mesh cells/side=128]
+  level = debris on a cooked triangle-mesh floor, then a static actor added/removed every 30 steps from step 300
+PhysX 2.8.4 SDK -> 030E98B0 (error 0)
+cooked 12/12 convex hulls (25306 bytes), created on the 2.8.4 SDK
+cooked level mesh: 4225 verts, 8192 tris, 190156 bytes in 26 ms
+2.8.4 createTriangleMesh -> 02F99178 in 0 ms (read 190156 of 190156)
+internal mesh 02F9BEA8 vtable core+2C3370: nv() 4225 nt() 8192
+  +00: 6DE53370 00001081 00002000 02F9BFC0
+  +10: 02FA85D8 00000000 00000000 00000A23
+  +20: 00000020 02FCC5F0 02FD05F8 02FD8608
+  +30: 030E8528 36200000 C1200000 BDF5B1FC
+  +40: C1200000 41200000 3DF5B1FC 41200000
+  +50: 02FC05E0 02FC45E8 00000000 00000000
+  +60: 00000000 3A83126F 00000000 00000000
+  +70: 00002000 00001081 02FA85D8 02F9BFC0
+  points 00F6C7C0 tris 00F78DD8 mats 00F90DE0
+  +050 -> 02FC05E0 starts like the material array
+  [GRB] GRB: user requested GPU memory scene buffer size   128 MB
+  [GRB] GRB: user requested GPU memory temp data size       64 MB
+GrbCreatePhysicsSDK -> 00F4FC80 (error code 0)
+createScene(no interop scene) -> 00F74870
+GRB material table: 1 entries, material 0 = 00F4FDC0 (index 0)
+material 0 loadFromDesc(dyn 0.50, static 0.60, rest 0.1)
+triangle-mesh floor actor -> 00F60160 in 0.3 ms
+  NxGetCookingLib(02080400) -> 100595F4 (PhysXCooking 2.8.4 by path)
+statics created in 0.8 ms
+500 dynamic actors created in 1.4 ms
+  [GRB] GRB attempting to use device 0
+  [GRB] GRB using NVIDIA GeForce RTX 4080 SUPER
+  [GRB] GRB: total GPU mem 4095 MB free 3297 MB 
+  [GRB] GRB: attempting to allocate GPU heap of size 128 MB
+  [GRB] GRB: attempting to allocate GPU stack of size 64 MB
+  [GRB] allocations successful
+  [GRB] GRB: attempting to allocate GPU mem for SimpleGpuAllocator of size 208 bytes
+  [GRB] allocation successful
+  [GRB] GPU mem: total 4095 MB free 3103 MB 
+  [GRB] making acceleration structure for triangle mesh
+  [GRB] numTriangles=8192
+  [GRB] sizeof(indices)=98304 bytes
+  [GRB] sizeof(vertices)=50700 bytes
+  [GRB] cellSize=-2.000000
+  [GRB] makeTriangleGrid: 1.6ms
+t= 0.02s  first step 221.61 ms/step (max 221.61)  launches 347  y min 0.55 avg 1.00 max 1.45  below floor 0  out of bin 0
+t= 1.00s  last 60: 3.93 ms/step (max 6.45)  launches 20761  y min -4.46 avg -3.99 max -3.49  below floor 500  out of bin 0
+t= 2.00s  last 60: 4.24 ms/step (max 6.85)  launches 41521  y min -19.26 avg -18.78 max -18.28  below floor 500  out of bin 0
+t= 3.00s  last 60: 3.76 ms/step (max 6.38)  launches 62281  y min -43.86 avg -43.39 max -42.89  below floor 500  out of bin 0
+t= 4.00s  last 60: 4.23 ms/step (max 6.45)  launches 83041  y min -78.28 avg -77.80 max -77.31  below floor 500  out of bin 0
+t= 5.00s  last 60: 4.24 ms/step (max 6.50)  launches 103801  y min -122.51 avg -122.03 max -121.54  below floor 500  out of bin 0
+  static add    #0: call 0.14 ms, next step 3.94 ms (settled avg 4.24)
+  static remove #1: call 0.01 ms, next step 4.55 ms (settled avg 4.24)
+t= 6.00s  last 60: 3.72 ms/step (max 6.56)  launches 124567  y min -176.55 avg -176.07 max -175.57  below floor 500  out of bin 0
+  static add    #2: call 0.14 ms, next step 4.33 ms (settled avg 4.24)
+  static remove #3: call 0.00 ms, next step 6.38 ms (settled avg 4.24)
+t= 7.00s  last 60: 3.96 ms/step (max 6.33)  launches 145333  y min -240.38 avg -239.92 max -239.43  below floor 500  out of bin 0
+  static add    #4: call 0.12 ms, next step 3.86 ms (settled avg 4.24)
+  static remove #5: call 0.00 ms, next step 3.56 ms (settled avg 4.24)
+t= 8.00s  last 60: 4.09 ms/step (max 6.41)  launches 166099  y min -314.05 avg -313.57 max -313.07  below floor 500  out of bin 0
+cudaDeviceSynchronize -> 0
+cudaGetLastError -> 0
+kernel launches: 166099 (128 distinct kernels), failed launches: 0 (first error 0)
+allocator: 21172 allocations, 93064 KB
+deeply interpenetrating debris pairs: 0 (of 500 actors)

@@ -1,0 +1,38 @@
+usage: grbtest [boxes|cubes|debris] [actors=3000] [steps=360] [friction=0.5 (<0 = none)] [skin=0.025] [gpu|cpu] [level mesh cells/side=128]
+  level = debris on a cooked triangle-mesh floor, then a static actor added/removed every 30 steps from step 300
+PhysX 2.8.4 SDK -> 01C59888 (error 0)
+cooked 12/12 convex hulls (25306 bytes), created on the 2.8.4 SDK
+substeps per 1/60 s: 1
+cooked level mesh: 66049 verts, 131072 tris, 4069580 bytes in 1478 ms
+2.8.4 createTriangleMesh -> 01C526C0 in 1 ms (read 4069580 of 4069580)
+2.8.4 CPU createScene -> 03CF0148
+NpScene createActor at slot 7 (offset +0 vs NxScene/GRB order)
+triangle-mesh floor actor -> 03388800 in 0.1 ms
+statics created in 0.2 ms
+3000 dynamic actors created in 6.7 ms
+  actor slot 9 -> t (-2.58, 0.55, -2.61) diag (1.00 1.00 1.00)
+  actor slot 8 -> t (0.00, 0.00, 0.00) diag (0.00 0.00 0.00)
+  using actor slot 9 for getGlobalPose
+t= 0.02s  first step 4.37 ms/step (max 4.37)  launches 0  y min 0.55 avg 3.86 max 7.50  below floor 0  out of bin 0
+t= 1.00s  last 60: 18.41 ms/step (max 49.43)  launches 0  y min -4.44 avg 0.37 max 2.51  below floor 184  out of bin 3
+t= 2.00s  last 60: 56.76 ms/step (max 66.91)  launches 0  y min -19.23 avg -1.28 max 0.90  below floor 396  out of bin 97
+t= 3.00s  last 60: 71.27 ms/step (max 76.06)  launches 0  y min -43.84 avg -3.94 max 0.42  below floor 429  out of bin 172
+t= 4.00s  last 60: 76.11 ms/step (max 83.68)  launches 0  y min -78.26 avg -8.00 max 0.34  below floor 459  out of bin 230
+t= 5.00s  last 60: 77.00 ms/step (max 81.85)  launches 0  y min -122.48 avg -13.57 max 0.32  below floor 497  out of bin 272
+  static add box     #0: call 0.02 ms, next step 77.19 ms (settled avg 77.00)
+  static remove box  #1: call 0.02 ms, next step 78.84 ms (settled avg 77.00)
+t= 6.00s  last 60: 75.29 ms/step (max 83.28)  launches 0  y min -176.52 avg -20.79 max 0.31  below floor 530  out of bin 299
+  static add mesh    #2: call 0.02 ms, next step 80.51 ms (settled avg 77.00)
+  static remove mesh #3: call 0.01 ms, next step 79.31 ms (settled avg 77.00)
+t= 7.00s  last 60: 74.94 ms/step (max 83.95)  launches 0  y min -240.37 avg -29.73 max 0.30  below floor 550  out of bin 321
+  static add box     #4: call 0.02 ms, next step 77.43 ms (settled avg 77.00)
+  static remove box  #5: call 0.01 ms, next step 81.45 ms (settled avg 77.00)
+t= 8.00s  last 60: 75.18 ms/step (max 82.09)  launches 0  y min -314.02 avg -40.47 max 0.29  below floor 569  out of bin 337
+  static add mesh    #6: call 0.02 ms, next step 78.18 ms (settled avg 77.00)
+  static remove mesh #7: call 0.01 ms, next step 76.78 ms (settled avg 77.00)
+t= 9.00s  last 60: 76.02 ms/step (max 82.84)  launches 0  y min -397.49 avg -53.08 max 0.29  below floor 589  out of bin 355
+cudaDeviceSynchronize -> 0
+cudaGetLastError -> 0
+kernel launches: 0 (0 distinct kernels), failed launches: 0 (first error 0)
+allocator: 124710 allocations, 1776433 KB
+deeply interpenetrating debris pairs: 33 (of 3000 actors)

@@ -1,0 +1,5 @@
+LIBRARY RRB
+EXPORTS
+    PrbCreatePhysicsSDK
+    PrbReleasePhysicsSDK
+    RrbDebugIsSleeping

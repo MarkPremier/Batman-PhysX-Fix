@@ -1,0 +1,25 @@
+usage: grbtest [boxes|cubes|debris] [actors=3000] [steps=360] [friction=0.5 (<0 = none)] [skin=0.025] [gpu|cpu]
+PhysX 2.8.4 SDK -> 03389880 (error 0)
+cooked 12/12 convex hulls (25306 bytes), created on the 2.8.4 SDK
+2.8.4 CPU createScene -> 034CBF18
+NpScene createActor at slot 7 (offset +0 vs NxScene/GRB order)
+statics created in 0.1 ms
+3000 dynamic actors created in 6.4 ms
+  actor slot 9 -> t (-2.58, 0.40, -2.61) diag (1.00 1.00 1.00)
+  using actor slot 9 for getGlobalPose
+t= 0.02s  first step 3.80 ms/step (max 3.80)  launches 0  y min 0.40 avg 3.71 max 7.35  below floor 0  out of bin 0
+t= 1.00s  last 60: 11.14 ms/step (max 32.11)  launches 0  y min -0.06 avg 0.43 max 2.36  below floor 2  out of bin 0
+t= 2.00s  last 60: 36.79 ms/step (max 46.90)  launches 0  y min 0.01 avg 0.14 max 0.66  below floor 0  out of bin 0
+t= 3.00s  last 60: 45.52 ms/step (max 48.50)  launches 0  y min 0.01 avg 0.12 max 0.53  below floor 0  out of bin 0
+t= 4.00s  last 60: 48.38 ms/step (max 52.00)  launches 0  y min 0.01 avg 0.11 max 0.42  below floor 0  out of bin 0
+t= 5.00s  last 60: 48.67 ms/step (max 55.36)  launches 0  y min 0.01 avg 0.11 max 0.39  below floor 0  out of bin 0
+t= 6.00s  last 60: 48.93 ms/step (max 50.24)  launches 0  y min 0.01 avg 0.11 max 0.35  below floor 0  out of bin 0
+t= 7.00s  last 60: 49.65 ms/step (max 52.27)  launches 0  y min 0.01 avg 0.10 max 0.33  below floor 0  out of bin 0
+t= 8.00s  last 60: 49.40 ms/step (max 52.55)  launches 0  y min 0.01 avg 0.10 max 0.32  below floor 0  out of bin 0
+t= 9.00s  last 60: 49.74 ms/step (max 55.74)  launches 0  y min 0.01 avg 0.10 max 0.31  below floor 0  out of bin 0
+t=10.00s  last 60: 50.41 ms/step (max 53.81)  launches 0  y min 0.01 avg 0.10 max 0.31  below floor 0  out of bin 0
+cudaDeviceSynchronize -> 0
+cudaGetLastError -> 0
+kernel launches: 0 (0 distinct kernels), failed launches: 0 (first error 0)
+allocator: 4894 allocations, 513 KB
+deeply interpenetrating debris pairs: 52 (of 3000 actors)

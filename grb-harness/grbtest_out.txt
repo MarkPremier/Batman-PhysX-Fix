@@ -1,0 +1,31 @@
+usage: grbtest [boxes|debris] [actors=3000] [steps=360] [friction=0.5 (<0 = no material)]
+PhysX 2.8.4 SDK -> 00EF9870 (error 0)
+  [GRB] GRB: user requested GPU memory scene buffer size   128 MB
+  [GRB] GRB: user requested GPU memory temp data size       64 MB
+GrbCreatePhysicsSDK -> 00CB1290 (error code 0)
+createScene(no interop scene) -> 00CBEFB0
+GRB material table: 1 entries, material 0 = 00CB12D0 (index 0)
+material 0 loadFromDesc(dyn 0.50, static 0.60, rest 0.1)
+  NxGetCookingLib(02080400) -> 100595F4 (PhysXCooking 2.8.4 by path)
+statics created in 0.9 ms
+8 dynamic actors created in 0.5 ms
+  [GRB] GRB attempting to use device 0
+  [GRB] GRB using NVIDIA GeForce RTX 4080 SUPER
+  [GRB] GRB: total GPU mem 4095 MB free 3297 MB 
+  [GRB] GRB: attempting to allocate GPU heap of size 128 MB
+  [GRB] GRB: attempting to allocate GPU stack of size 64 MB
+  [GRB] allocations successful
+  [GRB] GRB: attempting to allocate GPU mem for SimpleGpuAllocator of size 208 bytes
+  [GRB] allocation successful
+  [GRB] GPU mem: total 4095 MB free 3103 MB 
+t= 0.02s  first step 188.19 ms/step (max 188.19)  launches 335  y min 2.00 avg 7.25 max 12.50  below floor 0  out of bin 0
+t= 1.00s  last 60: 4.70 ms/step (max 9.92)  launches 20041  y min 0.44 avg 3.78 max 7.51  below floor 0  out of bin 0
+t= 2.00s  last 60: 3.69 ms/step (max 6.30)  launches 40081  y min 0.45 avg 2.52 max 4.96  below floor 0  out of bin 0
+t= 3.00s  last 60: 4.52 ms/step (max 6.38)  launches 60121  y min 0.45 avg 1.42 max 3.02  below floor 0  out of bin 0
+t= 4.00s  last 60: 3.77 ms/step (max 6.37)  launches 80161  y min 0.45 avg 0.85 max 2.35  below floor 0  out of bin 0
+t= 5.00s  last 60: 4.07 ms/step (max 7.13)  launches 100201  y min 0.45 avg 0.81 max 2.35  below floor 0  out of bin 0
+cudaDeviceSynchronize -> 0
+cudaGetLastError -> 0
+kernel launches: 100201 (123 distinct kernels), failed launches: 0 (first error 0)
+allocator: 97 allocations, 8712 KB
+top box x = 5.00 (3 m/s slide: ~stays put with friction, keeps going without)

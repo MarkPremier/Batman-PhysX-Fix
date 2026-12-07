@@ -1,0 +1,139 @@
+usage: grbtest [boxes|cubes|debris] [actors=3000] [steps=360] [friction=0.5 (<0 = none)] [skin=0.025] [gpu|cpu] [level mesh cells/side=128]
+  level = debris on a cooked triangle-mesh floor, then a static actor added/removed every 30 steps from step 300
+PhysX 2.8.4 SDK -> 031D9898 (error 0)
+substeps per 1/60 s: 1
+  [GRB] GRB: user requested GPU memory scene buffer size   128 MB
+  [GRB] GRB: user requested GPU memory temp data size       64 MB
+GrbCreatePhysicsSDK -> 012D6310 (error code 0)
+createScene(no interop scene) -> 012E9A20
+GRB material table: 1 entries, material 0 = 012D5BD0 (index 0)
+material 0 loadFromDesc(dyn 0.50, static 0.60, rest 0.1)
+  NxGetCookingLib(02080400) -> 100595F4 (PhysXCooking 2.8.4 by path)
+statics created in 1.8 ms
+8 dynamic actors created in 0.5 ms
+actor vtable at GRB+14EA60
+    0 1000F6B0
+    1 10007420
+    2 10006270
+    3 10006280
+    4 10006290
+    5 10009CF0
+    6 10009E20
+    7 10009F20
+    8 1000A040
+    9 1000A230
+   10 1000A280
+   11 1000A2A0
+   12 1000A2E0
+   13 10114440
+   14 100062A0
+   15 100062B0
+   16 100062C0
+   17 100082D0
+   18 10009310
+   19 10007430
+   20 10007440
+   21 10007450
+   22 10007460
+   23 100062D0
+   24 100062E0
+   25 10007470
+   26 10007500
+   27 100075A0
+   28 100062F0
+   29 1000A700
+   30 1000A970
+   31 1000AAA0
+   32 1000AD00
+   33 1000AF80
+   34 1000B420
+   35 1000B710
+   36 1000BC90
+   37 1000C380
+   38 1000CC90
+   39 1000D500
+   40 1000D6B0
+   41 1000D6E0
+   42 1000D870
+   43 1000DD10
+   44 1000DDD0
+   45 1000A440
+   46 1000E070
+   47 1000A660
+   48 1000E0A0
+   49 1000E170
+   50 1000E210
+   51 100075B0
+   52 1000E2C0
+   53 1000E350
+   54 1000E360
+   55 1000E3F0
+   56 1000A300
+   57 1000A3A0
+   58 1000A7C0
+   59 1000A7E0
+   60 10006300
+   61 10006310
+   62 10006320
+   63 10006330
+   64 10006340
+   65 10006350
+   66 1000E400
+   67 1000E460
+   68 1000E500
+   69 1000E650
+   70 1000E820
+   71 1000E9F0
+   72 1000ECA0
+   73 1000EDC0
+   74 1000EF40
+   75 1000F060
+   76 1000A800
+   77 10006360
+   78 10006380
+   79 1000F1E0
+   80 1000F1F0
+   81 1000F200
+   82 1000F210
+   83 1000F220
+   84 1000F230
+   85 1000F240
+   86 1000F250
+   87 1000F380
+   88 1000F400
+   89 1000F410
+   90 1000F490
+   91 1000F520
+   92 100063A0
+   93 100063B0
+   94 100063C0
+   95 1000F560
+   96 1000F570
+   97 1000F600
+   98 1000F610
+   99 100063D0
+  100 100063E0
+  101 100063F0
+  102 10006400
+  103 1000A720
+  104 1000A710
+  105 1000A750
+  106 1000F2E0
+  107 1000F2F0
+  108 1000FCE0
+  109 1000FD10
+  [GRB] GRB attempting to use device 0
+  [GRB] GRB using NVIDIA GeForce RTX 4080 SUPER
+  [GRB] GRB: total GPU mem 4095 MB free 3297 MB 
+  [GRB] GRB: attempting to allocate GPU heap of size 128 MB
+  [GRB] GRB: attempting to allocate GPU stack of size 64 MB
+  [GRB] allocations successful
+  [GRB] GRB: attempting to allocate GPU mem for SimpleGpuAllocator of size 208 bytes
+  [GRB] allocation successful
+  [GRB] GPU mem: total 4095 MB free 3103 MB 
+t= 0.02s  first step 185.09 ms/step (max 185.09)  launches 335  y min 2.00 avg 7.25 max 12.50  below floor 0  out of bin 0
+cudaDeviceSynchronize -> 0
+cudaGetLastError -> 0
+kernel launches: 335 (123 distinct kernels), failed launches: 0 (first error 0)
+allocator: 97 allocations, 8712 KB
+top box x = 0.35 (3 m/s slide: ~stays put with friction, keeps going without)

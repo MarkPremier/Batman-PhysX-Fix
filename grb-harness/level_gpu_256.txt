@@ -1,0 +1,79 @@
+usage: grbtest [boxes|cubes|debris] [actors=3000] [steps=360] [friction=0.5 (<0 = none)] [skin=0.025] [gpu|cpu] [level mesh cells/side=128]
+  level = debris on a cooked triangle-mesh floor, then a static actor added/removed every 30 steps from step 300
+PhysX 2.8.4 SDK -> 02E79888 (error 0)
+cooked 12/12 convex hulls (25306 bytes), created on the 2.8.4 SDK
+substeps per 1/60 s: 1
+cooked level mesh: 66049 verts, 131072 tris, 4069580 bytes in 1471 ms
+2.8.4 createTriangleMesh -> 02E72690 in 0 ms (read 4069580 of 4069580)
+  [GRB] GRB: user requested GPU memory scene buffer size   128 MB
+  [GRB] GRB: user requested GPU memory temp data size       64 MB
+GrbCreatePhysicsSDK -> 0105F940 (error code 0)
+createScene(no interop scene) -> 042A80C0
+GRB material table: 1 entries, material 0 = 0105FD80 (index 0)
+material 0 loadFromDesc(dyn 0.50, static 0.60, rest 0.1)
+triangle-mesh floor actor -> 0107DDC0 in 3.2 ms
+  NxGetCookingLib(02080400) -> 100595F4 (PhysXCooking 2.8.4 by path)
+statics created in 3.7 ms
+3000 dynamic actors created in 7.0 ms
+  [GRB] GRB attempting to use device 0
+  [GRB] GRB using NVIDIA GeForce RTX 4080 SUPER
+  [GRB] GRB: total GPU mem 4095 MB free 3297 MB 
+  [GRB] GRB: attempting to allocate GPU heap of size 128 MB
+  [GRB] GRB: attempting to allocate GPU stack of size 64 MB
+  [GRB] allocations successful
+  [GRB] GRB: attempting to allocate GPU mem for SimpleGpuAllocator of size 208 bytes
+  [GRB] allocation successful
+  [GRB] GPU mem: total 4095 MB free 3103 MB 
+  [GRB] making acceleration structure for triangle mesh
+  [GRB] numTriangles=131072
+  [GRB] sizeof(indices)=1572864 bytes
+  [GRB] sizeof(vertices)=792588 bytes
+  [GRB] cellSize=1.000000
+  [GRB] makeTriangleGrid: 16.3ms
+t= 0.02s  first step 183.94 ms/step (max 183.94)  launches 352  y min 0.55 avg 3.86 max 7.50  below floor 0  out of bin 0
+t= 1.00s  last 60: 4.91 ms/step (max 6.89)  launches 21061  y min -4.45 avg 0.27 max 2.57  below floor 324  out of bin 6
+t= 2.00s  last 60: 5.35 ms/step (max 6.96)  launches 42121  y min -19.24 avg -1.67 max 0.39  below floor 629  out of bin 48
+t= 3.00s  last 60: 4.92 ms/step (max 6.67)  launches 63181  y min -43.84 avg -5.30 max 0.39  below floor 640  out of bin 109
+t= 4.00s  last 60: 4.93 ms/step (max 6.50)  launches 84241  y min -78.26 avg -11.03 max 0.39  below floor 642  out of bin 155
+t= 5.00s  last 60: 3.91 ms/step (max 6.33)  launches 105301  y min -122.49 avg -18.85 max 0.39  below floor 642  out of bin 200
+  static add box     #0: call 0.14 ms, next step 7.22 ms (settled avg 3.91)
+  static remove box  #1: call 0.01 ms, next step 4.14 ms (settled avg 3.91)
+t= 6.00s  last 60: 3.27 ms/step (max 5.52)  launches 126367  y min -176.52 avg -28.77 max 0.39  below floor 642  out of bin 233
+  [GRB] making acceleration structure for triangle mesh
+  [GRB] numTriangles=262144
+  [GRB] sizeof(indices)=3145728 bytes
+  [GRB] sizeof(vertices)=1585176 bytes
+  [GRB] cellSize=1.000000
+  [GRB] makeTriangleGrid: 30.5ms
+  static add mesh    #2: call 3.25 ms, next step 38.63 ms (settled avg 3.91)
+  [GRB] making acceleration structure for triangle mesh
+  [GRB] numTriangles=262144
+  [GRB] sizeof(indices)=3145728 bytes
+  [GRB] sizeof(vertices)=1585176 bytes
+  [GRB] cellSize=1.000000
+  [GRB] makeTriangleGrid: 16.4ms
+  static remove mesh #3: call 0.00 ms, next step 21.66 ms (settled avg 3.91)
+t= 7.00s  last 60: 3.59 ms/step (max 6.53)  launches 147427  y min -240.37 avg -40.79 max 0.39  below floor 642  out of bin 262
+  static add box     #4: call 0.12 ms, next step 3.61 ms (settled avg 3.91)
+  static remove box  #5: call 0.00 ms, next step 4.17 ms (settled avg 3.91)
+t= 8.00s  last 60: 3.40 ms/step (max 6.71)  launches 168493  y min -314.03 avg -54.90 max 0.39  below floor 642  out of bin 282
+  [GRB] making acceleration structure for triangle mesh
+  [GRB] numTriangles=262144
+  [GRB] sizeof(indices)=3145728 bytes
+  [GRB] sizeof(vertices)=1585176 bytes
+  [GRB] cellSize=1.000000
+  [GRB] makeTriangleGrid: 29.9ms
+  static add mesh    #6: call 2.12 ms, next step 36.90 ms (settled avg 3.91)
+  [GRB] making acceleration structure for triangle mesh
+  [GRB] numTriangles=262144
+  [GRB] sizeof(indices)=3145728 bytes
+  [GRB] sizeof(vertices)=1585176 bytes
+  [GRB] cellSize=1.000000
+  [GRB] makeTriangleGrid: 16.4ms
+  static remove mesh #7: call 0.00 ms, next step 21.27 ms (settled avg 3.91)
+t= 9.00s  last 60: 3.39 ms/step (max 6.35)  launches 189553  y min -397.50 avg -71.12 max 0.39  below floor 642  out of bin 306
+cudaDeviceSynchronize -> 0
+cudaGetLastError -> 0
+kernel launches: 189553 (133 distinct kernels), failed launches: 0 (first error 0)
+allocator: 135451 allocations, 1860066 KB
+deeply interpenetrating debris pairs: 31 (of 3000 actors)

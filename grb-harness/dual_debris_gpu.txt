@@ -1,0 +1,269 @@
+=== dualtest: 2.8.1 ON, then grbtest ===
+2.8.1 SDK -> 00EE9920 (error 0), core C:\Program Files (x86)\NVIDIA Corporation\PhysX\Engine\v2.8.1\PhysXCore.dll
+2.8.1 createScene -> 032A8300
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+2.8.1 scene: ground + 200 boxes; stepping it at 60 Hz on its own thread
+usage: grbtest [boxes|cubes|debris] [actors=3000] [steps=360] [friction=0.5 (<0 = none)] [skin=0.025] [gpu|cpu] [level mesh cells/side=128]
+  level = debris on a cooked triangle-mesh floor, then a static actor added/removed every 30 steps from step 300
+PhysX 2.8.4 SDK -> 12AF9898 (error 0)
+cooked 12/12 convex hulls (25306 bytes), created on the 2.8.4 SDK
+substeps per 1/60 s: 1
+  [GRB] GRB: user requested GPU memory scene buffer size   128 MB
+  [GRB] GRB: user requested GPU memory temp data size       64 MB
+GrbCreatePhysicsSDK -> 092EB460 (error code 0)
+createScene(no interop scene) -> 096D1C90
+GRB material table: 1 entries, material 0 = 092EB5A0 (index 0)
+material 0 loadFromDesc(dyn 0.50, static 0.60, rest 0.1)
+  [GRB] GRB attempting to use device 0
+  [GRB] GRB using NVIDIA GeForce RTX 4080 SUPER
+  NxGetCookingLib(02080400) -> 12AC95F4 (PhysXCooking 2.8.4 by path)
+statics created in 0.5 ms
+3000 dynamic actors created in 7.2 ms
+  [GRB] GRB: total GPU mem 4095 MB free 3095 MB 
+  [GRB] GRB: attempting to allocate GPU heap of size 128 MB
+  [GRB] GRB: attempting to allocate GPU stack of size 64 MB
+  [GRB] allocations successful
+  [GRB] GRB: attempting to allocate GPU mem for SimpleGpuAllocator of size 208 bytes
+  [GRB] allocation successful
+  [GRB] GPU mem: total 4095 MB free 2901 MB 
+t= 0.02s  first step 152.33 ms/step (max 152.33)  launches 347  y min 0.40 avg 3.71 max 7.35  below floor 0  out of bin 0
+t= 1.00s  last 60: 3.91 ms/step (max 6.68)  launches 20761  y min -0.02 avg 0.43 max 2.42  below floor 0  out of bin 0
+t= 2.00s  last 60: 4.21 ms/step (max 4.76)  launches 41521  y min -0.00 avg 0.15 max 0.43  below floor 0  out of bin 0
+t= 3.00s  last 60: 3.96 ms/step (max 4.44)  launches 62281  y min -0.01 avg 0.15 max 0.44  below floor 0  out of bin 0
+t= 4.00s  last 60: 3.78 ms/step (max 5.70)  launches 83041  y min -0.01 avg 0.15 max 0.44  below floor 0  out of bin 0
+t= 5.00s  last 60: 3.50 ms/step (max 3.88)  launches 103801  y min -0.01 avg 0.15 max 0.44  below floor 0  out of bin 0
+t= 6.00s  last 60: 3.61 ms/step (max 6.05)  launches 124561  y min -0.01 avg 0.15 max 0.44  below floor 0  out of bin 0
+t= 7.00s  last 60: 3.68 ms/step (max 6.55)  launches 145321  y min -0.01 avg 0.15 max 0.44  below floor 0  out of bin 0
+t= 8.00s  last 60: 3.59 ms/step (max 6.05)  launches 166081  y min -0.01 avg 0.15 max 0.44  below floor 0  out of bin 0
+t= 9.00s  last 60: 3.35 ms/step (max 3.81)  launches 186841  y min -0.01 avg 0.15 max 0.44  below floor 0  out of bin 0
+t=10.00s  last 60: 3.47 ms/step (max 6.37)  launches 207601  y min -0.01 avg 0.15 max 0.44  below floor 0  out of bin 0
+cudaDeviceSynchronize -> 0
+cudaGetLastError -> 0
+kernel launches: 207601 (123 distinct kernels), failed launches: 0 (first error 0)
+allocator: 15348 allocations, 40568 KB
+deeply interpenetrating debris pairs: 31 (of 3000 actors)
+=== grbtest finished ===
+2.8.1 thread now at ntdll.dll+7869c (steps so far 159); return addresses on its stack:
+    ntdll.dll+93a89
+    KERNELBASE.dll+16bd80
+    KERNELBASE.dll+16bd1f
+    dualtest.exe+c913
+    KERNEL32.DLL+15d49
+    ntdll.dll+6c88b
+    ntdll.dll+6c811
+all threads (cores: 2.8.1 70560000, 2.8.4 6A650000):
+  thread  7844: ntdll.dll+7890c <- CRYPT32.dll+50f26
+  thread 51700: ntdll.dll+7a1cc
+  thread 42584: ntdll.dll+7837c <- nvcuda32.dll+2d28d0 <- nvcuda32.dll+38bffd <- nvcuda32.dll+1906a0 <- nvcuda32.dll+3832b8
+  thread 73516: ntdll.dll+7890c <- [2.8.1]PhysXCore.dll+2cd400 <- [2.8.1]PhysXCore.dll+2cef2c <- [2.8.1]PhysXCore.dll+18a1ac <- [2.8.1]PhysXCore.dll+14a4b8 <- [2.8.1]PhysXCore.dll+1b0abd <- [2.8.1]PhysXCore.dll+2abe13 <- [2.8.1]PhysXCore.dll+2abe3e <- [2.8.1]PhysXCore.dll+2cd46d
+  thread 32468: ntdll.dll+7890c <- nvcuda32.dll+190b28 <- nvcuda32.dll+23c955 <- nvcuda32.dll+1906a0 <- nvcuda32.dll+3832b8
+  thread  1252: ntdll.dll+7a19c <- nvcuda32.dll+cd13b <- nvcuda32.dll+1906a0 <- nvcuda32.dll+3832b8
+  thread 59804: ntdll.dll+7837c <- [2.8.1]PhysXCore.dll+185d37 <- [2.8.1]PhysXCore.dll+215cda <- [2.8.1]PhysXCore.dll+2cd46d
+  thread 67976: ntdll.dll+7837c <- [2.8.1]PhysXCore.dll+185d37 <- [2.8.1]PhysXCore.dll+177d5d <- [2.8.1]PhysXCore.dll+2cd46d
+  thread 27748: ntdll.dll+7869c <- dualtest.exe+c913
+  thread 70304: ntdll.dll+7890c <- cudart32_65.dll+f8c5 <- GRB_1_x86.dll+f1cd7 <- GRB_1_x86.dll+f9722 <- GRB_1_x86.dll+e809d
+  thread 37696: ntdll.dll+7890c <- nvcuda32.dll+190b28 <- nvcuda32.dll+23c955 <- nvcuda32.dll+1906a0 <- nvcuda32.dll+3832b8
+  thread 34796: ntdll.dll+7890c <- nvcuda32.dll+190b28 <- nvcuda32.dll+23c955 <- nvcuda32.dll+1906a0 <- nvcuda32.dll+3832b8
+2.8.1 timing: 2.6 s of wall time, 62.9 steps/s, longest gap between steps 17 ms, gaps over 50 ms: 0
+2.8.1 side: 162 steps (0 failed fetches), avg 0.39 ms / max 1.36 ms per step, 0 error reports;
+            box heights 0.200 .. 1.014 (resting cube centre = 0.25 + stacking)
+modules: 2.8.1 core 70560000, 2.8.4 core 6A650000 (two separate cores in one process)

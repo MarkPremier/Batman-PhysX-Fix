@@ -1,0 +1,37 @@
+usage: grbtest [boxes|debris] [actors=3000] [steps=360] [friction=0.5 (<0 = no material)]
+PhysX 2.8.4 SDK -> 01539870 (error 0)
+cooked 12/12 convex hulls (23986 bytes), created on the 2.8.4 SDK
+  [GRB] GRB: user requested GPU memory scene buffer size   128 MB
+  [GRB] GRB: user requested GPU memory temp data size       64 MB
+GrbCreatePhysicsSDK -> 010D1B50 (error code 0)
+createScene(no interop scene) -> 010EC790
+GRB material table: 1 entries, material 0 = 010D1E10 (index 0)
+material 0 loadFromDesc(dyn 0.50, static 0.60, rest 0.1)
+  NxGetCookingLib(02080400) -> 100595F4 (PhysXCooking 2.8.4 by path)
+statics created in 0.2 ms
+5 dynamic actors created in 0.0 ms
+  [GRB] GRB attempting to use device 0
+  [GRB] GRB using NVIDIA GeForce RTX 4080 SUPER
+  [GRB] GRB: total GPU mem 4095 MB free 3297 MB 
+  [GRB] GRB: attempting to allocate GPU heap of size 128 MB
+  [GRB] GRB: attempting to allocate GPU stack of size 64 MB
+  [GRB] allocations successful
+  [GRB] GRB: attempting to allocate GPU mem for SimpleGpuAllocator of size 208 bytes
+  [GRB] allocation successful
+  [GRB] GPU mem: total 4095 MB free 3103 MB 
+t= 0.02s  first step 182.44 ms/step (max 182.44)  launches 335  y min 1.00 avg 2.80 max 5.50  below floor 0  out of bin 0
+t= 1.00s  last 60: 4.08 ms/step (max 6.27)  launches 20041  y min 0.01 avg 1.50 max 3.30  below floor 0  out of bin 0
+t= 2.00s  last 60: 3.81 ms/step (max 6.58)  launches 40081  y min 0.01 avg 1.50 max 3.30  below floor 0  out of bin 0
+t= 3.00s  last 60: 3.74 ms/step (max 6.51)  launches 60121  y min 0.01 avg 1.50 max 3.30  below floor 0  out of bin 0
+t= 4.00s  last 60: 3.89 ms/step (max 6.50)  launches 80161  y min 0.01 avg 1.50 max 3.30  below floor 0  out of bin 0
+t= 5.00s  last 60: 4.11 ms/step (max 6.61)  launches 100201  y min 0.01 avg 1.50 max 3.30  below floor 0  out of bin 0
+cudaDeviceSynchronize -> 0
+cudaGetLastError -> 0
+kernel launches: 100201 (123 distinct kernels), failed launches: 0 (first error 0)
+allocator: 5010 allocations, 9257 KB
+  actor 0 at (0.000, 0.448, 0.000)
+  actor 1 at (0.106, 1.398, -0.000)
+  actor 2 at (-0.003, 2.346, -0.003)
+  actor 3 at (0.103, 3.296, 0.002)
+  actor 4 at (1.998, 0.014, 0.003)
+  (cubes expect y 0.5/1.5/2.5/3.5 +skin; rubble hull 1 half-height 0.076)

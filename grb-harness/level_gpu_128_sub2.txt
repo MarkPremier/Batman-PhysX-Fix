@@ -1,0 +1,43 @@
+usage: grbtest [boxes|cubes|debris] [actors=3000] [steps=360] [friction=0.5 (<0 = none)] [skin=0.025] [gpu|cpu] [level mesh cells/side=128]
+  level = debris on a cooked triangle-mesh floor, then a static actor added/removed every 30 steps from step 300
+PhysX 2.8.4 SDK -> 024A98B0 (error 0)
+cooked 12/12 convex hulls (25306 bytes), created on the 2.8.4 SDK
+substeps per 1/60 s: 2
+cooked level mesh: 16641 verts, 32768 tris, 756940 bytes in 170 ms
+2.8.4 createTriangleMesh -> 02799238 in 1 ms (read 756940 of 756940)
+  [GRB] GRB: user requested GPU memory scene buffer size   128 MB
+  [GRB] GRB: user requested GPU memory temp data size       64 MB
+GrbCreatePhysicsSDK -> 0076FE80 (error code 0)
+createScene(no interop scene) -> 008250C0
+GRB material table: 1 entries, material 0 = 00770140 (index 0)
+material 0 loadFromDesc(dyn 0.50, static 0.60, rest 0.1)
+triangle-mesh floor actor -> 0077FFF0 in 1.0 ms
+  NxGetCookingLib(02080400) -> 100595F4 (PhysXCooking 2.8.4 by path)
+statics created in 1.5 ms
+3000 dynamic actors created in 7.1 ms
+  [GRB] GRB attempting to use device 0
+  [GRB] GRB using NVIDIA GeForce RTX 4080 SUPER
+  [GRB] GRB: total GPU mem 4095 MB free 3297 MB 
+  [GRB] GRB: attempting to allocate GPU heap of size 128 MB
+  [GRB] GRB: attempting to allocate GPU stack of size 64 MB
+  [GRB] allocations successful
+  [GRB] GRB: attempting to allocate GPU mem for SimpleGpuAllocator of size 208 bytes
+  [GRB] allocation successful
+  [GRB] GPU mem: total 4095 MB free 3103 MB 
+  [GRB] making acceleration structure for triangle mesh
+  [GRB] numTriangles=32768
+  [GRB] sizeof(indices)=393216 bytes
+  [GRB] sizeof(vertices)=199692 bytes
+  [GRB] cellSize=1.000000
+  [GRB] makeTriangleGrid: 5.4ms
+t= 0.02s  first step 180.50 ms/step (max 180.50)  launches 703  y min 0.55 avg 3.87 max 7.50  below floor 0  out of bin 0
+t= 1.00s  last 60: 7.57 ms/step (max 12.69)  launches 42121  y min -3.21 avg 0.51 max 2.61  below floor 6  out of bin 0
+t= 2.00s  last 60: 8.38 ms/step (max 13.04)  launches 84241  y min -16.94 avg 0.14 max 0.52  below floor 13  out of bin 2
+t= 3.00s  last 60: 8.06 ms/step (max 12.92)  launches 126361  y min -40.48 avg 0.07 max 0.52  below floor 16  out of bin 4
+t= 4.00s  last 60: 7.05 ms/step (max 11.88)  launches 168481  y min -73.83 avg -0.05 max 0.52  below floor 16  out of bin 4
+t= 5.00s  last 60: 7.88 ms/step (max 12.46)  launches 210601  y min -116.99 avg -0.22 max 0.52  below floor 16  out of bin 4
+cudaDeviceSynchronize -> 0
+cudaGetLastError -> 0
+kernel launches: 210601 (128 distinct kernels), failed launches: 0 (first error 0)
+allocator: 57790 allocations, 843944 KB
+deeply interpenetrating debris pairs: 27 (of 3000 actors)

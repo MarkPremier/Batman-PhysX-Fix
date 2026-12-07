@@ -1,0 +1,42 @@
+# Third-party (NVIDIA / game) binaries: never redistribute
+original-backup/
+rrb-bridge/PhysXCooking284.dll
+**/PhysXCooking*.dll
+**/PhysXCore*.dll
+**/GRB_1*.dll
+**/APEX*.dll
+**/cudart*.dll
+**/NxCooking.dll
+**/PhysXExtensions.dll
+**/PhysXDevice.dll
+
+# Extracted NVIDIA GPU kernels and disassembly of NVIDIA code
+grb-harness/modules/
+grb-harness/*_dis.txt
+grb-bridge/interop/interop.txt
+grb-bridge/interop/prod.txt
+grb-bridge/interop/shapeconv.txt
+
+# Personal data: save games and run logs (they contain local paths)
+save-backup/
+*.sgd
+*.log
+*.dmp
+
+# Build output (the shipped binaries are in install/)
+*.obj
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.pyc
+__pycache__/
+rrb-bridge/out/RRB.dll
+rrb-bridge/out/rrbdrive.exe
+grb-harness/*.exe
+tests/debris-run/
+tests/ff-run/
+rrb-bridge/RRB-v*.dll
+
+# Root build output (shipped copy is install/PhysXLoader.dll)
+/PhysXLoader.dll

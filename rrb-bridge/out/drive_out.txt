@@ -1,0 +1,52 @@
+2.8.1 SDK 038499C8, CPU scene 036F80E0
+2.8.1 triangle mesh: 25 verts, 836 cooked bytes -> 0371B6C8
+2.8.1 convex mesh: 8 verts, 892 cooked bytes -> 0371B818
+  PASS  PrbCreatePhysicsSDK -> 6BA5A080, error 0 (5 ms)
+  PASS  createScene(game scene) -> 09837340
+  PASS  getDebugRenderable returns a pointer (098373C8)
+  PASS  getPhysicsSDK returns the SDK
+  PASS  CPU static triangle-mesh floor (2.8.1 cooked)
+  PASS  CPU static convex cube (2.8.1 cooked)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+  (GRB called a shape-desc virtual)
+CPU actors: pillar 03710A10 (before RRB scene), ground 0371C6F0, pusher 0371ED20
+  PASS  registerConvexMesh -> id 0
+  PASS  all RRB actors created
+  PASS  getNbActors = 59
+240 frames, 3.87 ms per frame (GPU simulate + CPU step + fetch)
+  PASS  25 of 25 Particles boxes resting on the mirrored CPU ground
+  (box y: 0.080 0.080 0.080 0.080 0.080 0.080 0.080 0.080 0.080 0.080 0.080 0.080 0.080 0.080 0.080 0.080 0.080 0.080 0.080 0.080 0.080 0.080 0.080 0.080 0.080)
+  (chunk y: 0.230 0.230 0.230 0.230 0.230 0.230 0.230 0.230 0.230 0.230 0.230 0.230)
+  PASS  12 of 12 convex chunks resting on the ground (y of first: 0.230)
+  PASS  5 of 5 boxes resting on the CPU triangle-mesh floor at 0.5 m (y of first: 0.580)
+  PASS  box resting on the CPU static convex cube: y = 1.080
+  PASS  box fell through a player-only CPU volume (groups-mask filtering) to the ground: y = 0.080
+  PASS  off-centre hull chunk lands flat: y 0.230, x -14.00 (start -14), rotation diag 1.000 1.000 1.000
+  PASS  box dropped on a CPU pillar created after the RRB scene rests on it: y = 1.080
+  info  box dropped on the pillar created BEFORE the RRB scene: y = 0.080 (not mirrored; original RRB has the same limit)
+  PASS  6 of 6 row boxes pushed in +x by the CPU pusher (kinematic proxy)
+  (CPU pusher now at x = 2.00; row box x: 2.72 2.90 3.11 3.35 3.62 3.94)
+  PASS  box with the game's debris body flags 0x901 fell and rests on the ground: y = 0.080
+  info  dynamic plank now: pos (0.01, 2.00, -25.00), rows (0.77 -0.00 0.64) (0.00 1.00 0.00) (-0.64 0.00 0.77)
+  info  GRB box over the dynamic plank: (1.92, 2.18, -26.61)
+  info  CPU box on the static plank (2.8.1's own answer): y = 2.150
+  PASS  GRB box on the rotated static CPU plank: y = 2.180
+  info  CPU box on the dynamic plank (2.8.1's own answer): y = 2.150
+  PASS  GRB box on the rotated dynamic CPU plank (kinematic proxy, 0x35 quaternions): y = 2.180
+  PASS  kinematic RRB platform moved by setGlobalPose: y = 1.500
+  PASS  getType of a desc-flag-1 actor = 2 (2)
+  PASS  getType of a dynamic actor = 1 (1)
+  PASS  getInvMass of the kinematic = 0
+  PASS  getInvMass of a 2 kg chunk = 0.500
+  PASS  actor created while GRB was stepping landed: y = 0.080
+  PASS  getNbActors after create/release while stepping = 59
+  PASS  shape +08 = owner actor, +44 = userData (1 shape)
+  PASS  shape getGlobalPose = actor pose (identity local)
+  PASS  addForceAtPos(velocity change 3 m/s up) -> vy = 2.84
+  PASS  40000 CPU steps + interop with GRB idle: private memory +0.0 MB (931 ms)
+  GRB stepped again after the idle stretch
+  PASS  releaseActor x 25 -> 34 left
+
+32 checks, 0 failed. Bridge log: RRB-bridge.log next to RRB.dll
