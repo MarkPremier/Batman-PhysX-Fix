@@ -40,3 +40,4 @@ rrb-bridge/RRB-v*.dll
 
 # Root build output (shipped copy is install/PhysXLoader.dll)
 /PhysXLoader.dll
+/*.zip
