@@ -1,9 +1,9 @@
 # Arkham Asylum PhysX Fix: handover
 
-**Current state (2026-12-07):** Bridge v0.3.8 is installed and uses the CPU centre of
-mass for APEX GPU debris bounds checks. It passed all 48 driver checks. The v0.3.7
-full replay verified CPU mass calculation for all 2,097 convex chunks, with zero
-fallbacks. The first in-game replay of v0.3.8 is pending.
+**Current state (2026-12-07).** Proxy v0.16.1 and GPU bridge v0.4.4 are installed.
+The proxy defaults to zero CPU worker threads. The bridge uses the stock GPU
+debris rules and validates the optional and fallback cooking DLLs. The new builds
+passed offline tests. The latest in-game replay used v0.4.3.
 
 State as of 2026-12-07 16:15: **GPU bridge work SHELVED ("put this on ice")** after the v0.3.1 run still looked
 glitchy. v0.3.1 stays installed as `Binaries\RRB.dll`; the user chose to keep it while the work is shelved.
@@ -83,7 +83,7 @@ Toolchain: VS 2026 Community (18). The 2019 BuildTools install has no C++ tools.
 |---|---|---|---|
 | Logging, error capture, crash dumps (max 3), module list | always | on | PhysX errors/asserts de-duplicated with counts; exceptions get module+offset, a stack and a minidump |
 | Assert → continue | always | on | If PhysX asserts and the game answers "breakpoint" (int3 = instant crash in shipping builds), the proxy answers "continue" and logs it |
-| CPU worker threads | `[PhysX] CpuWorkerThreads` | ini 0 since 2026-12-07 (the code default when the key is missing is still -1, auto: 12+ cores → 4). Must stay 0: see "A/B run 2" | Sets NX_SF_ENABLE_MULTITHREAD + internalThreadCount on software scenes in createScene |
+| CPU worker threads | `[PhysX] CpuWorkerThreads` | 0 in the INIs and in proxy v0.16.1 when the key is missing. See "A/B run 2" | Sets NX_SF_ENABLE_MULTITHREAD + internalThreadCount on software scenes in createScene |
 | Fast lost-pair lookup (v0.6) | `[PhysX] FastPairLookup` | 1 | Patches RVA bf7c4/bf864. PhysX 2.8.1 scanned every broadphase lost pair for every interaction (O(N×M), the real pile-up hot spot). Replaced with a per-thread hash; same result. Unit test: 6M queries, 0 mismatches |
 | SSE hull projection (v0.9) | `[PhysX] FastHullProjection` | 1 | jmp at RVA 206a64 (brute path of 2068a0, hulls under 32 vertices). Bit-identical under x87 PC24, 2.15× faster per call. Test: scratchpad `lptest\hulltest.c` |
 | QuickLoad allocator thread fix (v0.13) | `[PhysX] QuickLoadThreadFix` | 1 | Morgue crash fix: points PhysXExtensions.dll's `GetCurrentThread` import (IAT RVA 1b008, used only by QuickLoad) at a function that returns the real thread ID, and patches allocator vtable slots 2/3/4 (RVA 1b708..1b710) to fall back to the normal heap when the load arena is full. Logs "QuickLoad: ..." lines on changes |
@@ -938,3 +938,27 @@ Logs: `rrb-bridge/game-run-v0.4.3.log` and `-proxy.log`. Bridge v0.4.3, `PhysXCo
   - 60 fps (16.5 ms) except the usual load hitch 4 s after the checkpoint load (21:48:31–32, worst frame 525 ms; v0.4.2 runs show the same);
   - GPU 3D about 50% during the 1,253-chunk wave.
 - **Conclusion:** the 2.8.1 cooking path works in game, so the 2.8.4 DLL is optional. The install is left as is: v0.4.3 with `PhysXCooking284.dll.aside`.
+
+## Proxy v0.16.1 and bridge v0.4.4 (2026-12-07)
+
+- The source, packaged and installed INIs use `CpuWorkerThreads=0`. A missing
+  INI or missing key also leaves the CPU scene alone. Explicit `-1` still enables
+  auto mode.
+- The bridge validates the required exports, interface version and initialization
+  before selecting a cooking DLL. If optional 2.8.4 fails, it tries the configured
+  2.8.1 source. That source must be readable even when temp copies exist. The
+  bridge stages the source and loads a private copy whose SHA-256 matches it.
+- The real 51-check GPU driver passed with working 2.8.4, plain 2.8.1, an unusable
+  optional DLL, a wrong-version override and a matching copy held by another
+  process. A mismatched cached copy was replaced. A missing source with both old
+  and new temp copies present returned the expected CPU fallback. The proxy
+  tests passed with an absent INI, an absent key, the source INI and explicit auto.
+  The force-field evaluator matched all 2,400 CPU actor-steps.
+- Game and `install/` DLLs match the tested builds. Proxy MD5
+  `06CA741FD6116D534DE5CD82181413FB` and bridge MD5
+  `EF18EEAD8C9E67E3760E5C3A4B99E020`. Rollback copies are
+  `original-backup/PhysXLoader-v0.16.0.dll` and `rrb-bridge/RRB-v0.4.3.dll`.
+  The first in-game replay of these builds is pending.
+- Release bundle `ArkhamPhysXFix-proxy0.16.1-bridge0.4.4.zip` for tag
+  `v0.16.1-bridge0.4.4` contains the two tested DLLs, the release INI and README.
+  SHA-256 `C7F2B83367EF87BAE08CA024164B09CA40F498BD096BD9E8FD5425DCEA5EDF1E`.

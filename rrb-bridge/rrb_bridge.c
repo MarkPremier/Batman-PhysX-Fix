@@ -15,6 +15,7 @@
  * thiscall is emulated with __fastcall (this in ecx, dummy edx), as in the harness.
  * Log: RRB-bridge.log next to this DLL. Paths: env RRB_GRB_DLL, RRB_PHYSXCORE284, RRB_COOKING284. */
 #include <windows.h>
+#include <wincrypt.h>
 #include <stdio.h>
 #include <stdarg.h>
 #include <string.h>
@@ -24,7 +25,7 @@
 #include <stddef.h>
 #include <intrin.h>
 
-#define BRIDGE_VERSION "0.4.3"
+#define BRIDGE_VERSION "0.4.4"
 #define TC __fastcall
 typedef unsigned char BYTE_;
 #define F(p, off) (*(float *)((BYTE *)(p) + (off)))
@@ -192,7 +193,7 @@ typedef int (__cdecl *PFN_InitCooking)(void *alloc, void *out);
 typedef int (__cdecl *PFN_Cook)(const void *desc, void *stream);
 typedef void *(__cdecl *PFN_GetCookingIf)(DWORD ver);
 
-static HMODULE g_grbDll, g_core284, g_cookDll;
+static HMODULE g_grbDll, g_core284;
 static void *g_nx284;          /* PhysX 2.8.4 SDK */
 static void *g_grbSdk;         /* GRB SDK singleton */
 static PFN_Cook g_cookConvex, g_cookTri;
@@ -236,48 +237,116 @@ static int PatchIat(HMODULE mod, const char *dll, const char *fn, void *hook)
 }
 static const char *PathOr(const char *env, const char *def) { const char *v = getenv(env); return v && *v ? v : def; }
 
+static int LoadCooking(const char *path, DWORD version)
+{
+    HMODULE module = LoadLibraryExA(path, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
+    PFN_InitCooking init;
+    PFN_Cook convex, tri;
+    PFN_GetCookingIf getInterface;
+    if (!module) {
+        Log("cooking DLL not loadable: %s (error %lu)", path, GetLastError());
+        return 0;
+    }
+    init = (PFN_InitCooking)GetProcAddress(module, "NxInitCooking");
+    convex = (PFN_Cook)GetProcAddress(module, "NxCookConvexMesh");
+    tri = (PFN_Cook)GetProcAddress(module, "NxCookTriangleMesh");
+    getInterface = (PFN_GetCookingIf)GetProcAddress(module, "NxGetCookingInterface");
+    if (!init || !convex || !tri || !getInterface || !getInterface(version) || !init(&g_alloc, &g_out)) {
+        Log("cooking DLL %s is unusable for interface %08lX", path, version);
+        FreeLibrary(module);
+        return 0;
+    }
+    g_cookConvex = convex;
+    g_cookTri = tri;
+    g_getCookingIf = getInterface;
+    Log("cooking: %s", path);
+    return 1;
+}
+
+static int CookingDigest(HANDLE file, BYTE digest[32])
+{
+    LARGE_INTEGER size;
+    HANDLE mapping;
+    const BYTE *bytes;
+    DWORD digestSize = 32;
+    int ok = 0;
+    if (file == INVALID_HANDLE_VALUE || !GetFileSizeEx(file, &size) || size.QuadPart < 1 || size.QuadPart > MAXDWORD)
+        return 0;
+    mapping = CreateFileMappingA(file, NULL, PAGE_READONLY, 0, 0, NULL);
+    if (!mapping) return 0;
+    bytes = (const BYTE *)MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, 0);
+    if (bytes) {
+        ok = CryptHashCertificate2(L"SHA256", 0, NULL, bytes, (DWORD)size.QuadPart, digest, &digestSize) &&
+             digestSize == 32;
+        UnmapViewOfFile(bytes);
+    }
+    CloseHandle(mapping);
+    return ok;
+}
+
+static int LoadPrivateCooking281(const char *source)
+{
+    char dir[MAX_PATH], staged[MAX_PATH], path[MAX_PATH], hex[65];
+    BYTE digest[32], actual[32];
+    DWORD n = GetTempPathA(sizeof dir, dir), error;
+    HANDLE file;
+    size_t i;
+    int ok;
+    if (!n || n >= sizeof dir ||
+        n + sizeof "ArkhamPhysXFix\\PhysXCooking281-" + sizeof hex + sizeof ".dll" > sizeof dir) {
+        Log("FAILED: no temp folder for the cooking DLL copy");
+        return 0;
+    }
+    strcat(dir, "ArkhamPhysXFix");
+    if ((!CreateDirectoryA(dir, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) ||
+        !GetTempFileNameA(dir, "RRB", 0, staged)) {
+        Log("FAILED: cannot stage a cooking DLL in %s (error %lu)", dir, GetLastError());
+        return 0;
+    }
+    if (!CopyFileA(source, staged, FALSE)) {
+        error = GetLastError();
+        DeleteFileA(staged);
+        Log("FAILED: cannot copy the 2.8.1 cooking DLL from %s (error %lu)", source, error);
+        return 0;
+    }
+    file = CreateFileA(staged, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    ok = CookingDigest(file, digest);
+    if (file != INVALID_HANDLE_VALUE) CloseHandle(file);
+    if (!ok) {
+        DeleteFileA(staged);
+        Log("FAILED: cannot read the staged cooking DLL from %s", source);
+        return 0;
+    }
+
+    /* Publish a complete copy at a path specific to these bytes. Another process may
+     * already have that copy mapped. Check its contents with writes and renames blocked. */
+    for (i = 0; i < sizeof digest; i++) sprintf(hex + i * 2, "%02x", (unsigned)digest[i]);
+    snprintf(path, sizeof path, "%s\\PhysXCooking281-%s.dll", dir, hex);
+    if (!MoveFileExA(staged, path, MOVEFILE_REPLACE_EXISTING)) DeleteFileA(staged);
+    file = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    ok = CookingDigest(file, actual) && memcmp(digest, actual, sizeof digest) == 0;
+    if (ok) ok = LoadCooking(path, 0x02080100);
+    else Log("FAILED: private cooking DLL at %s does not match %s", path, source);
+    if (file != INVALID_HANDLE_VALUE) CloseHandle(file);
+    return ok;
+}
+
 static int InitBackend(DWORD heapMB)
 {
     char cook[MAX_PATH];
     const char *grbPath = PathOr("RRB_GRB_DLL", "C:\\Program Files (x86)\\NVIDIA Corporation\\PhysX\\Engine\\07022E82A068\\GRB_1_x86.dll");
     const char *corePath = PathOr("RRB_PHYSXCORE284", "C:\\Program Files (x86)\\NVIDIA Corporation\\PhysX\\Engine\\549B931E903E\\PhysXCore.dll");
-    PFN_NpCreate npCreate; PFN_GrbCreate grbCreate; PFN_InitCooking initCooking;
+    PFN_NpCreate npCreate; PFN_GrbCreate grbCreate;
     DWORD nxDesc[16] = { 65536, 256, 2048, 0, 1 /* NX_SDKF_NO_HARDWARE */, 32, 0xFFFFFFFF, 0 };
     DWORD sdkDesc[8] = { 0 }, err = 0xFFFFFFFF;
 
-    /* Cooking. 1) a 2.8.4 PhysXCooking.dll: RRB_COOKING284, or PhysXCooking284.dll next to
-     * this DLL. 2) otherwise the PhysX System Software's own 2.8.1 PhysXCooking.dll (or
-     * RRB_COOKING281). The 2.8.4 core loads 2.8.1-cooked meshes, and rrbdrive gives identical
-     * results with either. The game has that 2.8.1 DLL loaded itself, and cooking keeps global
-     * state (init/close, cooking params set by GRB), so the bridge loads a private copy from
-     * %TEMP%\ArkhamPhysXFix instead of sharing the game's module. */
-    _snprintf(cook, sizeof cook, "%s\\PhysXCooking284.dll", g_dir); cook[sizeof cook - 1] = 0;
-    if (getenv("RRB_COOKING284")) strncpy(cook, getenv("RRB_COOKING284"), sizeof cook - 1);
-    g_cookDll = LoadLibraryExA(cook, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
-    if (!g_cookDll) {
+    snprintf(cook, sizeof cook, "%s\\PhysXCooking284.dll", g_dir);
+    if (!LoadCooking(PathOr("RRB_COOKING284", cook), 0x02080400)) {
+        /* The game has 2.8.1 loaded, so isolate GRB's cooking settings in a private copy. */
         const char *src = PathOr("RRB_COOKING281", "C:\\Program Files (x86)\\NVIDIA Corporation\\PhysX\\Engine\\v2.8.1\\PhysXCooking.dll");
-        char dir[MAX_PATH];
-        DWORD n = GetTempPathA(sizeof dir, dir);
-        Log("no 2.8.4 cooking DLL at %s (error %lu); using a private copy of %s", cook, GetLastError(), src);
-        if (!n || n >= sizeof dir - 40) { Log("FAILED: no temp folder for the cooking DLL copy"); return 0; }
-        strcat(dir, "ArkhamPhysXFix");
-        CreateDirectoryA(dir, NULL);
-        _snprintf(cook, sizeof cook, "%s\\PhysXCooking281-rrb.dll", dir); cook[sizeof cook - 1] = 0;
-        if (!CopyFileA(src, cook, FALSE) && GetFileAttributesA(cook) == INVALID_FILE_ATTRIBUTES) {
-            Log("FAILED: can't copy %s to %s (error %lu). Install the NVIDIA PhysX System Software, or put a 2.8.4 PhysXCooking284.dll next to RRB.dll", src, cook, GetLastError());
-            return 0;
-        }
-        g_cookDll = LoadLibraryExA(cook, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
-        if (!g_cookDll) { Log("FAILED: cooking DLL not loadable: %s (error %lu)", cook, GetLastError()); return 0; }
+        Log("trying a private copy of the 2.8.1 cooking DLL from %s", src);
+        if (!LoadPrivateCooking281(src)) return 0;
     }
-    initCooking = (PFN_InitCooking)GetProcAddress(g_cookDll, "NxInitCooking");
-    g_cookConvex = (PFN_Cook)GetProcAddress(g_cookDll, "NxCookConvexMesh");
-    g_cookTri = (PFN_Cook)GetProcAddress(g_cookDll, "NxCookTriangleMesh");
-    g_getCookingIf = (PFN_GetCookingIf)GetProcAddress(g_cookDll, "NxGetCookingInterface");
-    if (!initCooking || !g_cookConvex || !g_cookTri || !g_getCookingIf || !initCooking(&g_alloc, &g_out)) {
-        Log("FAILED: %s is not a usable PhysX 2.8 cooking DLL", cook); return 0;
-    }
-    Log("cooking: %s", cook);
 
     g_core284 = LoadLibraryExA(corePath, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
     npCreate = g_core284 ? (PFN_NpCreate)GetProcAddress(g_core284, "NpCreatePhysicsSDK") : NULL;

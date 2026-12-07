@@ -31,7 +31,7 @@
 #include <math.h>
 #pragma intrinsic(_ReturnAddress)
 
-#define FIX_VERSION "0.16.0"
+#define FIX_VERSION "0.16.1"
 #pragma comment(lib, "winmm.lib")
 #include <mmsystem.h>
 #include <pdh.h>
@@ -1081,7 +1081,7 @@ static void StartProfilerIfGame(void)
 
 typedef void *(__fastcall *PFN_CreateScene)(void *sdk, void *edx, const void *desc);
 static PFN_CreateScene g_origCreateScene;
-static int g_cfgThreads = -1; /* -1 auto, 0 off, n = internal worker threads */
+static int g_cfgThreads; /* 0 off by default, -1 auto, n = internal worker threads */
 static int g_cfgFastPairs = 1; /* v0.6 lost-pair lookup fix */
 static int g_cfgFastHull = 1;  /* v0.9 SSE hull projection */
 static int g_cfgQuickLoadFix = 1; /* v0.13 QuickLoad allocator thread check (Morgue crash) */
@@ -1130,7 +1130,7 @@ static int ReadConfig(void)
     g_cfgPaperMaxDist = (float)atof(buf);
     if (!(g_cfgPaperMaxDist > 0.0f && g_cfgPaperMaxDist <= 10.0f))
         g_cfgPaperMaxDist = 0.0f;
-    g_cfgThreads = (int)GetPrivateProfileIntA("PhysX", "CpuWorkerThreads", -1, ini);
+    g_cfgThreads = (int)GetPrivateProfileIntA("PhysX", "CpuWorkerThreads", 0, ini);
     if (g_cfgThreads < 0) {
         SYSTEM_INFO si;
         int n;

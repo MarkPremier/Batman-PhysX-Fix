@@ -12,6 +12,6 @@ echo %INCLUDE% | find /i "\ucrt" >nul || if exist "%WindowsSdkDir%include\%Windo
 )
 cd /d "%~dp0"
 if not exist out mkdir out
-cl /nologo /D_CRT_SECURE_NO_WARNINGS /O2 /Zi /W3 /MT /LD rrb_bridge.c /Foout\ /Fdout\ /link /DEF:RRB.def /OUT:out\RRB.dll /PDB:out\RRB.pdb kernel32.lib user32.lib || exit /b 1
+cl /nologo /D_CRT_SECURE_NO_WARNINGS /O2 /Zi /W3 /MT /LD rrb_bridge.c /Foout\ /Fdout\ /link /DEF:RRB.def /OUT:out\RRB.dll /PDB:out\RRB.pdb kernel32.lib user32.lib crypt32.lib || exit /b 1
 cl /nologo /D_CRT_SECURE_NO_WARNINGS /Od /Zi /W3 /MT rrbdrive.c /Foout\ /Fdout\drive.pdb /link /OUT:out\rrbdrive.exe kernel32.lib user32.lib || exit /b 1
 echo Built %~dp0out\RRB.dll and out\rrbdrive.exe
