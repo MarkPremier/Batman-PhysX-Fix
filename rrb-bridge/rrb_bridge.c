@@ -25,7 +25,7 @@
 #include <stddef.h>
 #include <intrin.h>
 
-#define BRIDGE_VERSION "0.4.6"
+#define BRIDGE_VERSION "0.4.9"
 #define APEX_DEBRIS_CHANNEL 0x02000000u
 #define TC __fastcall
 typedef unsigned char BYTE_;
@@ -199,6 +199,9 @@ static void *g_nx284;          /* PhysX 2.8.4 SDK */
 static void *g_grbSdk;         /* GRB SDK singleton */
 static PFN_Cook g_cookConvex, g_cookTri;
 static PFN_GetCookingIf g_getCookingIf;
+static const BYTE *(__cdecl *g_getCookingParams)(void);   /* NxCookingParams: platform, skin width, speed hint */
+static char g_cookPath[MAX_PATH];                         /* the cooking DLL in use */
+static int g_useShapeCache = 1;                           /* ini [Bridge] ShapeCache, env RRB_NO_SHAPE_CACHE */
 static int g_backendOk;
 
 static void *__cdecl HookGetCookingLib(DWORD ver)
@@ -236,6 +239,12 @@ static int PatchIat(HMODULE mod, const char *dll, const char *fn, void *hook)
     }
     return 0;
 }
+static int HashBytes(const void *data, DWORD size, BYTE digest[32])   /* SHA-256 */
+{
+    DWORD n = 32;
+    return CryptHashCertificate2(L"SHA256", 0, NULL, (const BYTE *)data, size, digest, &n) && n == 32;
+}
+#include "shape_cache.h"
 static const char *PathOr(const char *env, const char *def) { const char *v = getenv(env); return v && *v ? v : def; }
 
 static int LoadCooking(const char *path, DWORD version)
@@ -260,6 +269,8 @@ static int LoadCooking(const char *path, DWORD version)
     g_cookConvex = convex;
     g_cookTri = tri;
     g_getCookingIf = getInterface;
+    g_getCookingParams = (const BYTE *(__cdecl *)(void))GetProcAddress(module, "NxGetCookingParams");
+    strncpy(g_cookPath, path, sizeof g_cookPath - 1);
     Log("cooking: %s", path);
     return 1;
 }
@@ -332,6 +343,26 @@ static int LoadPrivateCooking281(const char *source)
     return ok;
 }
 
+static void StartShapeCache(void)
+{
+    char dir[MAX_PATH], temp[MAX_PATH];
+    const char *env = getenv("RRB_SHAPE_CACHE_DIR");
+    BYTE digest[32];
+    HANDLE file;
+    DWORD n;
+    int ok;
+    if (!g_useShapeCache || getenv("RRB_NO_SHAPE_CACHE")) { Log("shape cache: off"); return; }
+    file = CreateFileA(g_cookPath, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    ok = g_getCookingParams && CookingDigest(file, digest);
+    if (file != INVALID_HANDLE_VALUE) CloseHandle(file);
+    if (!ok) { Log("shape cache: off (cannot identify the cooking DLL)"); return; }
+    n = GetTempPathA(sizeof temp, temp);
+    if (env && *env) ok = _snprintf(dir, sizeof dir, "%s", env) > 0;
+    else ok = n && n < sizeof temp && _snprintf(dir, sizeof dir, "%sArkhamPhysXFix", temp) > 0;
+    dir[sizeof dir - 1] = 0;
+    ScOpen(digest, ok ? dir : NULL);
+}
+
 static int InitBackend(DWORD heapMB)
 {
     char cook[MAX_PATH];
@@ -348,6 +379,7 @@ static int InitBackend(DWORD heapMB)
         Log("trying a private copy of the 2.8.1 cooking DLL from %s", src);
         if (!LoadPrivateCooking281(src)) return 0;
     }
+    StartShapeCache();
 
     g_core284 = LoadLibraryExA(corePath, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
     npCreate = g_core284 ? (PFN_NpCreate)GetProcAddress(g_core284, "NpCreatePhysicsSDK") : NULL;
@@ -440,6 +472,7 @@ typedef struct MeshCache {
     ULONGLONG geometry;
 } MeshCache;
 
+#define STEP_HISTORY 16     /* frames averaged for the real-time debris step */
 struct Scene {
     void **vt;
     void *grb;              /* GRB scene */
@@ -448,6 +481,10 @@ struct Scene {
     void *game;             /* 2.8.1 NxScene* */
     void **queue;           /* event queue handle {queue*, NpScene*} */
     DWORD lastCpuStep;
+    double stepClock;                           /* time of the previous GRB step, ms; 0 = none yet */
+    double stepHist[STEP_HISTORY]; int nStepHist, iStepHist;
+    int stepReal; LONG stepModeLogs;
+    double waitMs, waitMax, stepMs;             /* blocked in GRB's fetch; simulated time (600-frame log) */
     int running;
     CRITICAL_SECTION cs;
     float bounds[6]; int hasBounds;
@@ -465,7 +502,7 @@ struct Scene {
     LONG frames, statics, kinematics, skippedShapes, records, created, released;
     double simMs, simMax; LARGE_INTEGER simT0;
     /* diagnostics */
-    LONG recTypes[256], recErrors, early35, movesApplied, moveErrors;
+    LONG recTypes[256], recErrors, early35, movesApplied, moveErrors, slowInterops;
     LONG apiSetVel, apiSetVelRunning, apiForce, apiForceRunning, apiSetPose, apiCreateShape, apiShapePose;
     LONG cullCounts[CULL_REASON_COUNT], cullLastReport;
     LONG originOnlyOutside, massOnlyOutside;
@@ -577,20 +614,80 @@ static int FitCpuMass(Scene *sc, ShapeDesc **shapes, int n, float density, BodyD
 }
 
 /* ------------------------------------------------------------------ mesh cooking (2.8.4) */
+static struct { long cooked, cached; double cookMs; } g_cookStats;
+static double RealMs(void)
+{
+    static LARGE_INTEGER f;
+    LARGE_INTEGER t;
+    if (!f.QuadPart) QueryPerformanceFrequency(&f);
+    QueryPerformanceCounter(&t);
+    return t.QuadPart * 1000.0 / f.QuadPart;
+}
+
+/* Everything the cooked bytes depend on, in front of the points and triangles (shape_cache.h). */
+typedef struct {
+    DWORD format, convex, nVerts, nTris, flags, matStride, verticalAxis;
+    float edgeThreshold;
+    DWORD platform; float skinWidth; DWORD speedHint;   /* NxCookingParams now */
+    BYTE cookDigest[32];
+} CookKeyHead;
+
+/* Cook, or take the same bytes from the shape cache, and create the 2.8.4 mesh. desc is the 2.8
+ * cooking descriptor; geo is a malloc'd block: sizeof(CookKeyHead) free bytes, then the packed
+ * points and triangles (NULL = don't use the cache). */
+static void *CookMesh(int convex, const DWORD *desc, BYTE *geo, DWORD geoSize)
+{
+    MemStream ms = { g_msVt, 0, 0, 0, 0 };
+    PFN_CreateMesh create = (PFN_CreateMesh)VT(g_nx284, convex ? NX284_CREATECONVEX : NX284_CREATETRIMESH);
+    BYTE key[32]; int keyed = 0;
+    const BYTE *data; DWORD size = 0;
+    void *mesh = NULL;
+    double t0;
+    if (geo && g_sc.on) {
+        CookKeyHead *h = (CookKeyHead *)geo;
+        const BYTE *params = g_getCookingParams();
+        memset(h, 0, sizeof *h);
+        h->format = SC_FORMAT; h->convex = convex; h->nVerts = desc[0];
+        if (convex) h->flags = desc[6];
+        else {
+            h->nTris = desc[1]; h->flags = desc[6]; h->matStride = desc[7]; h->verticalAxis = desc[9];
+            h->edgeThreshold = *(const float *)&desc[12];
+        }
+        memcpy(&h->platform, params, 8); h->speedHint = params[8];
+        memcpy(h->cookDigest, g_sc.cookDigest, 32);
+        keyed = HashBytes(geo, sizeof *h + geoSize, key);
+    }
+    if (keyed && (data = ScGet(key, &size)) != NULL) {
+        ms.buf = (BYTE *)data; ms.size = ms.cap = size;   /* only read */
+        mesh = create(g_nx284, 0, &ms);
+        if (mesh) { g_cookStats.cached++; return mesh; }
+        Log("shape cache: PhysX refused a saved shape; cooking it");
+        memset(&ms, 0, sizeof ms); ms.vt = g_msVt;
+    }
+    t0 = RealMs();
+    if ((convex ? g_cookConvex : g_cookTri)(desc, &ms)) {
+        mesh = create(g_nx284, 0, &ms);
+        if (mesh && keyed) ScPut(key, ms.buf, ms.size);
+    }
+    g_cookStats.cooked++; g_cookStats.cookMs += RealMs() - t0;
+    free(ms.buf);
+    return mesh;
+}
 static void *CookConvexPoints(const BYTE *pts, DWORD n, DWORD stride)
 {
-    DWORD desc[7]; MemStream ms = { g_msVt, 0, 0, 0, 0 }; void *mesh = NULL;
-    float *tmp; DWORD i;
+    DWORD desc[7]; void *mesh;
+    BYTE *geo; float *tmp; DWORD i;
     if (!n || !pts) return NULL;
     if (!stride) stride = 12;
-    tmp = (float *)malloc(n * 12);
+    geo = (BYTE *)malloc(sizeof(CookKeyHead) + n * 12);
+    if (!geo) return NULL;
+    tmp = (float *)(geo + sizeof(CookKeyHead));
     for (i = 0; i < n; i++) memcpy(tmp + 3 * i, pts + i * stride, 12);
     memset(desc, 0, sizeof desc);
     desc[0] = n; desc[2] = 12; desc[4] = (DWORD)(size_t)tmp;
     desc[6] = 1u << 2;   /* NX_CF_COMPUTE_CONVEX: hull from the points */
-    if (g_cookConvex(desc, &ms))
-        mesh = ((PFN_CreateMesh)VT(g_nx284, NX284_CREATECONVEX))(g_nx284, 0, &ms);
-    free(ms.buf); free(tmp);
+    mesh = CookMesh(1, desc, geo, n * 12);
+    free(geo);
     return mesh;
 }
 
@@ -600,9 +697,9 @@ static void *CookConvexPoints(const BYTE *pts, DWORD n, DWORD stride)
  * per-triangle materials and heightFieldVerticalAxis 0xFF (NOTES.md "Triangle-mesh level"). */
 static void *CookTriangles(const DWORD *src)
 {
-    DWORD desc[13]; MemStream ms = { g_msVt, 0, 0, 0, 0 }; void *mesh = NULL;
-    DWORD nv = src[0], nt = src[1], i;
-    WORD *mats;
+    DWORD desc[13]; void *mesh;
+    DWORD nv = src[0], nt = src[1], i, tri = (src[6] & 2) ? 6 : 12, geoSize = nv * 12 + nt * tri;
+    WORD *mats; BYTE *geo, *g;
     if (!nv || !nt || !src[4] || !src[5]) return NULL;
     mats = (WORD *)calloc(nt, 2);
     memset(desc, 0, sizeof desc);
@@ -611,10 +708,14 @@ static void *CookTriangles(const DWORD *src)
     desc[7] = 2; desc[8] = (DWORD)(size_t)mats;
     desc[9] = 0xFF;
     *(float *)&desc[12] = 0.001f;
-    (void)i;
-    if (g_cookTri(desc, &ms))
-        mesh = ((PFN_CreateMesh)VT(g_nx284, NX284_CREATETRIMESH))(g_nx284, 0, &ms);
-    free(ms.buf); free(mats);
+    geo = (BYTE *)malloc(sizeof(CookKeyHead) + geoSize);
+    if (geo) {
+        g = geo + sizeof(CookKeyHead);
+        for (i = 0; i < nv; i++, g += 12) memcpy(g, (const BYTE *)(size_t)desc[4] + i * desc[2], 12);
+        for (i = 0; i < nt; i++, g += tri) memcpy(g, (const BYTE *)(size_t)desc[5] + i * desc[3], tri);
+    }
+    mesh = CookMesh(0, desc, geo, geoSize);
+    free(geo); free(mats);
     return mesh;
 }
 
@@ -635,6 +736,9 @@ static void *ConvertGameMesh(Scene *sc, void *src, int convex)
     DWORD d[16], vertexStride, indexSize, triStride;
     ULONGLONG geometry;
     void *dst = NULL;
+    long cached = g_cookStats.cached;
+    double t0 = RealMs();
+    static long hullLines;
     if (!src) return NULL;
     memset(d, 0, sizeof d);
     __try {
@@ -660,8 +764,10 @@ static void *ConvertGameMesh(Scene *sc, void *src, int convex)
         Log("mesh %p: exception while converting", src);
         return NULL;
     }
-    if (convex) Log("game convex mesh %p (%lu verts) -> 2.8.4 %p", src, d[0], dst);
-    else Log("game triangle mesh %p (%lu verts, %lu tris) -> 2.8.4 %p", src, d[0], d[1], dst);
+    /* hundreds of hulls can arrive in one frame, and every log line is written out at once */
+    if (convex && (!dst || hullLines < 20)) { hullLines++; Log("game convex mesh %p (%lu verts) -> 2.8.4 %p", src, d[0], dst); }
+    if (!convex) Log("game triangle mesh %p (%lu verts, %lu tris) -> 2.8.4 %p (%s, %.1f ms)", src, d[0], d[1], dst,
+                     g_cookStats.cached > cached ? "from the shape cache" : "cooked", RealMs() - t0);
     if (dst) {
         MeshCache entry = { src, dst, convex, geometry };
         sc->meshes = (MeshCache *)Grow(sc->meshes, &sc->capMeshes, sc->nMeshes + 1, sizeof(MeshCache));
@@ -788,6 +894,13 @@ static int g_noFilter = -1, g_noComFix, g_bodyNoGravity = 1, g_noFields, g_ffNoM
 /* v0.4.0 stock GPU rules: RRB_CPU_CULL (bounds test on the centre of mass, as APEX's CPU path),
  * RRB_CPU_TIME (step with the CPU scene's elapsed time), RRB_NOSLEEPFIX (GRB's default sleeping) */
 static int g_cpuCull, g_cpuTime, g_noSleepFix, g_keepWeightlessDebris;
+/* v0.4.8: APEX steps the GPU debris by a fixed 1/60 s once per rendered frame, which is right at the
+ * game's 62 fps cap but makes debris run twice as fast at 120 fps. Above about 64 fps the bridge
+ * steps by the measured frame time instead. At or below that the stock 1/60 is kept exactly.
+ * ini [Bridge] RealTimeDebrisSpeed, env RRB_FIXED_STEP = always 1/60. */
+static int g_realTimeStep = 1;
+static double g_testClockMs = -1;   /* rrbdrive's virtual clock (RrbDebugSetClock); < 0 = real time */
+#define STEP_STOCK_MS 15.5          /* mean frame time from which the stock 1/60 step is used */
 /* APEX's CPU chunks use sleep energy 0.5. GRB measures it about 4x lower: 2.0 on GRB gives the same
  * cut-off drift speed as PhysX 2.8.1 at 0.5 (about 0.085/s; calibrated with rrbdrive). Env RRB_SLEEP_ENERGY. */
 static float g_sleepEnergy = 2.0f;
@@ -1422,6 +1535,9 @@ static void MotionStats(Scene *sc)
     types[0] = 0;
     for (t = 0; t < 256 && nt < 200; t++) if (sc->recTypes[t]) nt += _snprintf(types + nt, sizeof types - nt, " %02X:%ld", t, sc->recTypes[t]);
     Log("   queue record types so far:%s", types);
+    if (g_sc.on)
+        Log("   shape cache: %ld cooked (%.0f ms), %ld reused, %d shapes kept (%.1f MB)%s", g_cookStats.cooked, g_cookStats.cookMs,
+            g_cookStats.cached, g_sc.n, g_sc.bytes / 1048576.0, g_sc.full ? ", full" : "");
 }
 
 static void InteropRecord(Scene *sc, BYTE *r)
@@ -1529,6 +1645,8 @@ static void LogGameMaterials(Scene *sc)
 static void Interop(Scene *sc)
 {
     BYTE **q, *r, *b, *e;
+    long cooked = g_cookStats.cooked, cached = g_cookStats.cached, statics = sc->statics;
+    double t0 = RealMs(), cookMs = g_cookStats.cookMs, ms;
     if (!sc->queue) return;
     q = (BYTE **)sc->queue[0];
     b = q[0]; e = q[1];
@@ -1540,6 +1658,10 @@ static void Interop(Scene *sc)
     }
     ((void (TC *)(void *, void *, void *))VT(sc->game, 166))(sc->game, 0, sc->queue[0]);   /* clearQueue */
     if (sc->materialsDirty || !sc->nMatSeen) LogGameMaterials(sc);
+    ms = RealMs() - t0;
+    if (ms >= 5 && ++sc->slowInterops <= 200)
+        Log("level shapes: %.1f ms on the game thread this frame: %ld cooked (%.1f ms), %ld from the shape cache, level actors %+ld",
+            ms, g_cookStats.cooked - cooked, g_cookStats.cookMs - cookMs, g_cookStats.cached - cached, sc->statics - statics);
 }
 
 /* ------------------------------------------------------------------ force fields */
@@ -1578,6 +1700,44 @@ static void FieldLogSet(Scene *sc, FfField *ff, int nff)
     for (i = 0; i < nff && i < 32; i++) { sc->ffSeen[sc->nFfSeen] = ff[i].ff; memcpy(sc->ffMaskSeen[sc->nFfSeen], ff[i].mask, 16); sc->nFfSeen++; }
 }
 
+static double ClockMs(void)
+{
+    static LARGE_INTEGER f;
+    LARGE_INTEGER t;
+    if (g_testClockMs >= 0) return g_testClockMs;
+    if (!f.QuadPart) QueryPerformanceFrequency(&f);
+    QueryPerformanceCounter(&t);
+    return t.QuadPart * 1000.0 / f.QuadPart;
+}
+
+/* The step for this frame: apexDt, or the mean time of the last frames when they are shorter.
+ * A mean keeps the step even, and over time it adds up to real time. Each frame counts for at most
+ * 1/30 s, so a hitch, a pause or a load can't push the debris forward. */
+static float RealTimeStep(Scene *sc, float apexDt)
+{
+    double now = ClockMs(), ms = now - sc->stepClock, mean = 0;
+    int i, first = sc->stepClock == 0, real;
+    sc->stepClock = now;
+    if (!g_realTimeStep || first) return apexDt;
+    if (ms < 0) ms = 0;
+    if (ms > 1000.0 / 30.0) ms = 1000.0 / 30.0;
+    sc->stepHist[sc->iStepHist] = ms;
+    sc->iStepHist = (sc->iStepHist + 1) % STEP_HISTORY;
+    if (sc->nStepHist < STEP_HISTORY) sc->nStepHist++;
+    if (sc->nStepHist < STEP_HISTORY) return apexDt;
+    for (i = 0; i < STEP_HISTORY; i++) mean += sc->stepHist[i];
+    mean /= STEP_HISTORY;
+    if (mean < 1.0) mean = 1.0;
+    real = mean < STEP_STOCK_MS && mean * 0.001 < apexDt;
+    if (real != sc->stepReal) {
+        sc->stepReal = real;
+        if (++sc->stepModeLogs <= 40)
+            Log("scene %p: about %.0f fps, debris step %s", (void *)sc, 1000.0 / mean,
+                real ? "follows the real frame time" : "is the stock 1/60 s per frame");
+    }
+    return real ? (float)(mean * 0.001) : apexDt;
+}
+
 static float StepTime(Scene *sc, float apexDt, int *fromCpu)
 {
     *fromCpu = 0;
@@ -1600,7 +1760,7 @@ static float StepTime(Scene *sc, float apexDt, int *fromCpu)
             }
         }
     }
-    return apexDt > 0 && apexDt < HUGE_VALF ? apexDt : 1.0f / 60.0f;
+    return RealTimeStep(sc, apexDt > 0 && apexDt < HUGE_VALF ? apexDt : 1.0f / 60.0f);
 }
 
 static void FieldsApply(Scene *sc, float dt, int fromCpu)
@@ -1796,6 +1956,7 @@ static void TC RSc_simulate(Scene *sc, void *e, float dt)                       
     if (!SceneValid(sc) || sc->running) return;
     EnterCriticalSection(&sc->cs);
     dt = StepTime(sc, dt, &fromCpu);
+    sc->stepMs += dt * 1000.0;
     FlushPending(sc);
     ApplyMoves(sc);
     FieldsApply(sc, dt, fromCpu);
@@ -1806,13 +1967,17 @@ static void TC RSc_simulate(Scene *sc, void *e, float dt)                       
 }
 static void TC RSc_fetchResults(Scene *sc, void *e)                                           /* 10 */
 {
-    LARGE_INTEGER t, f; double ms;
+    LARGE_INTEGER t0, t, f; double ms;
     if (!SceneValid(sc) || !sc->running) return;
     EnterCriticalSection(&sc->cs);
+    QueryPerformanceCounter(&t0);
     ((PFN_Fetch)VT(sc->grb, GRB_SCENE_FETCH))(sc->grb, 0, 0xFFFFFFFF, 1, NULL);
     sc->running = 0;
-    FlushPending(sc);   /* actors created / released while GRB was stepping */
     QueryPerformanceCounter(&t); QueryPerformanceFrequency(&f);
+    ms = (t.QuadPart - t0.QuadPart) * 1000.0 / f.QuadPart;
+    sc->waitMs += ms; if (ms > sc->waitMax) sc->waitMax = ms;
+    FlushPending(sc);   /* actors created / released while GRB was stepping */
+    QueryPerformanceCounter(&t);
     ms = (t.QuadPart - sc->simT0.QuadPart) * 1000.0 / f.QuadPart;
     sc->simMs += ms; if (ms > sc->simMax) sc->simMax = ms;
     if (++sc->frames % 60 == 0) {
@@ -1820,9 +1985,10 @@ static void TC RSc_fetchResults(Scene *sc, void *e)                             
         CullStats(sc);
     }
     if (sc->frames % 600 == 0) {
-        Log("scene %p: %ld frames, %d RRB actors, %ld mirrored statics, %ld kinematic proxies, simulate->fetch avg %.2f ms (max %.2f), %ld queue records, %ld shapes skipped",
-            sc, sc->frames, sc->nActors, sc->statics, sc->kinematics, sc->simMs / 600, sc->simMax, sc->records, sc->skippedShapes);
-        sc->simMs = 0; sc->simMax = 0;
+        Log("scene %p: %ld frames, %d RRB actors, %ld mirrored statics, %ld kinematic proxies, simulate->fetch avg %.2f ms (max %.2f, game blocked %.2f, max %.2f), debris step avg %.2f ms, %ld queue records, %ld shapes skipped",
+            sc, sc->frames, sc->nActors, sc->statics, sc->kinematics, sc->simMs / 600, sc->simMax,
+            sc->waitMs / 600, sc->waitMax, sc->stepMs / 600, sc->records, sc->skippedShapes);
+        sc->simMs = 0; sc->simMax = 0; sc->waitMs = 0; sc->waitMax = 0; sc->stepMs = 0;
         MotionStats(sc);
         if (sc->statDirty) DumpMaskStats(sc);
     }
@@ -1983,6 +2149,8 @@ __declspec(dllexport) void *__cdecl PrbCreatePhysicsSDK(DWORD version, void *all
         snprintf(ini, sizeof ini, "%s\\ArkhamPhysXFix.ini", g_dir);
         g_keepWeightlessDebris = GetPrivateProfileIntA("Bridge", "KeepWeightlessDebris", 0, ini) != 0;
         Log("Weightless debris retention: %s (KeepWeightlessDebris)", g_keepWeightlessDebris ? "on" : "off");
+        g_realTimeStep = GetPrivateProfileIntA("Bridge", "RealTimeDebrisSpeed", 1, ini) != 0 && !getenv("RRB_FIXED_STEP");
+        g_useShapeCache = GetPrivateProfileIntA("Bridge", "ShapeCache", 1, ini) != 0;
         g_noFilter = getenv("RRB_NOFILTER") != NULL; g_noComFix = getenv("RRB_NOCOMFIX") != NULL;
         g_bodyNoGravity = getenv("RRB_BODY_GRAVITY") == NULL;
         g_noFields = getenv("RRB_NOFIELDS") != NULL; g_ffNoMask = getenv("RRB_FF_NOMASK") != NULL;
@@ -1994,7 +2162,8 @@ __declspec(dllexport) void *__cdecl PrbCreatePhysicsSDK(DWORD version, void *all
             getenv("RRB_MATERIAL") ? "RRB_MATERIAL" : "stock RRB solver defaults");
         Log("options: debris bounds point %s, step time %s, chunk sleeping %s %.2f)",
             g_cpuCull ? "centre of mass (RRB_CPU_CULL)" : "actor origin (stock GPU)",
-            g_cpuTime ? "CPU scene elapsed time (RRB_CPU_TIME)" : "APEX's fixed 1/60 per frame (stock GPU)",
+            g_cpuTime ? "CPU scene elapsed time (RRB_CPU_TIME)" : g_realTimeStep ? "1/60 per frame (stock GPU), real frame time above 64 fps (RealTimeDebrisSpeed)"
+                           : "APEX's fixed 1/60 per frame (stock GPU)",
             g_noSleepFix ? "GRB default (RRB_NOSLEEPFIX)" : "energy test, same cut-off as APEX's CPU chunks (GRB threshold",
             g_sleepEnergy);
         Log("options: groups-mask filtering %s, chunk centre-of-mass fix %s, body flag 1 (no gravity) %s, game force fields %s%s",
@@ -2014,6 +2183,8 @@ __declspec(dllexport) int __cdecl RrbDebugIsSleeping(Actor *a)
     if (!a || !a->grb || !a->hasBody) return -1;
     return ((BYTE (TC *)(void *, void *))VT(a->grb, GRB_ACTOR_ISSLEEPING))(a->grb, 0) != 0;
 }
+/* Test hook for rrbdrive: run the frame timing on a virtual clock (ms); < 0 = real time */
+__declspec(dllexport) void __cdecl RrbDebugSetClock(double ms) { g_testClockMs = ms; }
 __declspec(dllexport) void __cdecl PrbReleasePhysicsSDK(void *sdk)
 {
     Log("PrbReleasePhysicsSDK(%p)", sdk);

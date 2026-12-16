@@ -36,6 +36,9 @@ rrb-bridge/out/rrbdrive.exe
 grb-harness/*.exe
 tests/debris-run/
 tests/ff-run/
+tests/cloth-run/
+tests/limit-run/
+tests/cook-run/
 rrb-bridge/RRB-v*.dll
 
 # Root build output (shipped copy is install/PhysXLoader.dll)

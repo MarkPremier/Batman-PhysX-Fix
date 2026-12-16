@@ -205,6 +205,17 @@ static void *RDebris(RShape *s, float x, float y, float z, float density)
     return RDensityActor(s, x, y, z, density);
 }
 
+/* One APEX frame on the bridge: APEX always passes 1/60. The bridge measures the frame time on this
+ * virtual clock, so the driver's own speed doesn't matter. */
+static void (__cdecl *g_setClock)(double);
+static double g_clockMs = 1000.0;
+static void RStep(double frameMs)
+{
+    g_clockMs += frameMs;
+    if (g_setClock) g_setClock(g_clockMs);
+    ((void (TC *)(void *, void *, float))VT(g_rs, 9))(g_rs, 0, 1.0f / 60.0f);
+}
+
 static void CheckConvexMass(void)
 {
     float points[4][3] = {{2,1,-1}, {4,1,-1}, {2,2,-1}, {2,1,2}};
@@ -257,7 +268,7 @@ static void CheckConvexMass(void)
         for (step = 0; step < (phase < 2 ? 1 : 60); step++) {
             ((PFN_Simulate)VT(g_cpu, 140))(g_cpu, 0, 1.0f / 60.0f);
             ((PFN_Fetch)VT(g_cpu, 142))(g_cpu, 0, 0xFFFFFFFF, 1, NULL);
-            ((void (TC *)(void *, void *, float))VT(g_rs, 9))(g_rs, 0, 1.0f / 60.0f);
+            RStep(1000.0 / 60.0);
             ((void (TC *)(void *, void *))VT(g_rs, 10))(g_rs, 0);
         }
         ((float *(TC *)(void *, void *, float *))VT(cpu, 58))(cpu, 0, linearCpu);
@@ -272,6 +283,94 @@ static void CheckConvexMass(void)
     }
     ((void (TC *)(void *, void *, void *))VT(g_cpu, 8))(g_cpu, 0, cpu);
     ((void (TC *)(void *, void *, void *))VT(g_rs, 4))(g_rs, 0, gpu);
+}
+/* Debris speed against the frame rate (bridge 0.4.8): a coasting box, a box in the test force field, a
+ * falling box and a sleeping one, over one second of real time at each rate. Up to 62 fps the stock
+ * 1/60 step per frame must be unchanged. With RRB_FIXED_STEP debris run at fps / 60 speed. */
+static float PosY(void *ra);
+static float PosX(void *ra);
+static int (__cdecl *g_isSleeping)(void *);
+static void FrameAt(double ms)
+{
+    ((PFN_Simulate)VT(g_cpu, 140))(g_cpu, 0, (float)(ms * 0.001));
+    ((PFN_Fetch)VT(g_cpu, 142))(g_cpu, 0, 0xFFFFFFFF, 1, NULL);
+    RStep(ms);
+    ((void (TC *)(void *, void *))VT(g_rs, 10))(g_rs, 0);
+    ((void (TC *)(void *, void *, int))VT(g_rs, 8))(g_rs, 0, 0);
+}
+static void CheckFrameRates(void)
+{
+    static const struct { const char *name; double a, b; int stock; } rate[] = {   /* frame times alternate a, b */
+        { "30 fps", 1000.0 / 30, 1000.0 / 30, 1 }, { "60 fps", 1000.0 / 60, 1000.0 / 60, 1 },
+        { "62 fps cap, uneven", 12.2, 20.0, 1 }, { "75 fps", 1000.0 / 75, 1000.0 / 75, 0 },
+        { "120 fps", 1000.0 / 120, 1000.0 / 120, 0 }, { "144 fps, uneven", 5.0, 8.9, 0 }, { "240 fps", 1000.0 / 240, 1000.0 / 240, 0 } };
+    const float v0[3] = { 3, 0, 0 };
+    int r, i, k, fixed = getenv("RRB_FIXED_STEP") != NULL;
+    if (getenv("RRB_CPU_TIME")) { printf("  info  frame-rate checks skipped: RRB_CPU_TIME follows the CPU scene\n"); return; }
+    for (r = 0; r < (int)_countof(rate); r++) {
+        RShape s[4]; void *coast, *field, *fall, *rest; float p0, p1, v[3], vf0, w0, c0, c1;
+        double t = 0, simT, hitch; int frames = 0;
+        for (i = 0; i < 40; i++) FrameAt(i & 1 ? rate[r].b : rate[r].a);   /* settle on this rate */
+        RShapeBox(&s[2], 0.1f, 0.1f, 0.1f, NULL);
+        RShapeBox(&s[3], 0.1f, 0.1f, 0.1f, NULL);
+        coast = RDebris(&s[0], -30, 30, -30, 125);
+        field = RDebris(&s[1], 40, 5, 1, 125);   /* field A: -2 m/s^2 along z */
+        fall = RDensityActorFlags(&s[2], -25, 150, -30, 125, 0x900);
+        rest = RDensityActorFlags(&s[3], -20, 0.15f, -30, 125, 0x900);
+        if (!coast || !field || !fall || !rest) { DCheck(0, "frame-rate test boxes created"); return; }
+        ((void (TC *)(void *, void *, const float *))VT(coast, 6))(coast, 0, v0);
+        FrameAt(rate[r].a);
+        p0 = PosX(coast);
+        ((float *(TC *)(void *, void *, float *))VT(field, 11))(field, 0, v); vf0 = v[2];
+        ((float *(TC *)(void *, void *, float *))VT(fall, 11))(fall, 0, v); w0 = v[1];
+        while (t < 999.0) { double ms = frames & 1 ? rate[r].b : rate[r].a; FrameAt(ms); t += ms; frames++; }
+        /* what the debris should have lived through, in seconds */
+        simT = rate[r].stock || fixed ? frames / 60.0 : t * 0.001;
+        p1 = PosX(coast);
+        ((float *(TC *)(void *, void *, float *))VT(coast, 11))(coast, 0, v);
+        {
+            float d = (p1 - p0) / (float)simT, af, ag;
+            ((float *(TC *)(void *, void *, float *))VT(field, 11))(field, 0, v); af = (v[2] - vf0) / (float)simT;
+            ((float *(TC *)(void *, void *, float *))VT(fall, 11))(fall, 0, v); ag = (v[1] - w0) / (float)simT;
+            DCheck(fabsf(d - 3) < 0.06f && (fixed || fabsf(af + 2) < 0.04f)   /* too-fast debris leave the field */ && fabsf(ag + 9.81f) < 0.3f,
+                   "%s: debris live %.2f s in %.2f s: coasting %.3f (3), field %.3f (-2), falling %.2f (-9.81) per debris second",
+                   rate[r].name, simT, t * 0.001, d, af, ag);
+        }
+        for (i = 0; i < (int)(3000.0 / (0.5 * (rate[r].a + rate[r].b))); i++) FrameAt(i & 1 ? rate[r].b : rate[r].a);
+        DCheck(PosY(rest) > 0.07f && PosY(rest) < 0.11f && (!g_isSleeping || g_isSleeping(rest) == 1),
+               "%s: box rests at y %.3f and sleeps", rate[r].name, PosY(rest));
+        /* a 2 s hitch or pause must not throw the debris forward */
+        c0 = PosX(coast); hitch = 0;
+        FrameAt(2000);
+        for (k = 0; k < 20; k++) { double ms = k & 1 ? rate[r].b : rate[r].a; FrameAt(ms); hitch += ms; }
+        c1 = PosX(coast);
+        DCheck(c1 - c0 < 3.0f * 21 / 60 + 0.05f && (rate[r].stock || fixed || c1 - c0 < 3.0f * (float)(hitch * 0.001 + 0.05)),
+               "%s: a 2 s hitch moves coasting debris %.2f m over the next 21 frames", rate[r].name, c1 - c0);
+        ((void (TC *)(void *, void *, void *))VT(g_rs, 4))(g_rs, 0, coast);
+        ((void (TC *)(void *, void *, void *))VT(g_rs, 4))(g_rs, 0, field);
+        ((void (TC *)(void *, void *, void *))VT(g_rs, 4))(g_rs, 0, fall);
+        ((void (TC *)(void *, void *, void *))VT(g_rs, 4))(g_rs, 0, rest);
+    }
+    {   /* the same on the real clock, frames paced to 120 fps */
+        RShape s; void *coast; float p0 = 0, d; double t0 = 0, next, t; int f;
+        coast = RDebris(&s, -30, 30, -30, 125);
+        if (!coast) { DCheck(0, "real-clock test box created"); return; }
+        ((void (TC *)(void *, void *, const float *))VT(coast, 6))(coast, 0, v0);
+        next = Now();
+        for (f = 0; f < 280; f++) {
+            while (Now() < next) ;
+            next += 1000.0 / 120;
+            g_setClock(-1);
+            ((void (TC *)(void *, void *, float))VT(g_rs, 9))(g_rs, 0, 1.0f / 60.0f);
+            if (f == 39) { t0 = Now(); p0 = PosX(coast); }
+            ((void (TC *)(void *, void *))VT(g_rs, 10))(g_rs, 0);
+            if (f == 39) p0 = PosX(coast);
+        }
+        t = (Now() - t0) * 0.001;
+        d = (PosX(coast) - p0) / (float)t;
+        DCheck(fabsf(d - (fixed ? 6.0f : 3.0f)) < 0.1f, "real clock, %.0f fps: debris moving at 3 m/s cover %.2f m per real second", 240 / t, d);
+        ((void (TC *)(void *, void *, void *))VT(g_rs, 4))(g_rs, 0, coast);
+    }
 }
 /* A density-derived convex chunk dropped on the CPU ground should come to rest and go to sleep
  * (zero velocity), like APEX's CPU chunks with sleep energy 0.5. Prints the frame it slept. */
@@ -292,7 +391,7 @@ static void CheckChunkSleep(void)
         float v[3], w[3];
         ((PFN_Simulate)VT(g_cpu, 140))(g_cpu, 0, 1.0f / 60.0f);
         ((PFN_Fetch)VT(g_cpu, 142))(g_cpu, 0, 0xFFFFFFFF, 1, NULL);
-        ((void (TC *)(void *, void *, float))VT(g_rs, 9))(g_rs, 0, 1.0f / 60.0f);
+        RStep(1000.0 / 60.0);
         ((void (TC *)(void *, void *))VT(g_rs, 10))(g_rs, 0);
         ((void (TC *)(void *, void *, int))VT(g_rs, 8))(g_rs, 0, 0);
         ((float *(TC *)(void *, void *, float *))VT(gpu, 11))(gpu, 0, v);
@@ -329,7 +428,7 @@ static void CheckChunkSleep(void)
             for (step = 0; step < 240; step++) {
                 ((PFN_Simulate)VT(g_cpu, 140))(g_cpu, 0, 1.0f / 60.0f);
                 ((PFN_Fetch)VT(g_cpu, 142))(g_cpu, 0, 0xFFFFFFFF, 1, NULL);
-                ((void (TC *)(void *, void *, float))VT(g_rs, 9))(g_rs, 0, 1.0f / 60.0f);
+                RStep(1000.0 / 60.0);
                 ((void (TC *)(void *, void *))VT(g_rs, 10))(g_rs, 0);
                 ((void (TC *)(void *, void *, int))VT(g_rs, 8))(g_rs, 0, 0);
                 if (cpuSlept < 0 && ((BYTE (TC *)(void *, void *))VT(cpu, 80))(cpu, 0)) cpuSlept = step;
@@ -562,6 +661,7 @@ int main(int argc, char **argv)
     rrb = LoadLibraryExA(dll, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
     prb = rrb ? (PFN_Prb)GetProcAddress(rrb, "PrbCreatePhysicsSDK") : NULL;
     g_isSleeping = rrb ? (int (__cdecl *)(void *))GetProcAddress(rrb, "RrbDebugIsSleeping") : NULL;
+    g_setClock = rrb ? (void (__cdecl *)(double))GetProcAddress(rrb, "RrbDebugSetClock") : NULL;
     prbRelease = rrb ? (PFN_PrbRelease)GetProcAddress(rrb, "PrbReleasePhysicsSDK") : NULL;
     if (!prb || !prbRelease) { printf("cannot load %s (error %lu)\n", dll, GetLastError()); return 99; }
     t0 = Now();
@@ -706,7 +806,7 @@ int main(int argc, char **argv)
             ((PFN_Simulate)VT(g_cpu, 140))(g_cpu, 0, g_shortSteps[i]);
             ((PFN_Fetch)VT(g_cpu, 142))(g_cpu, 0, 0xFFFFFFFF, 1, NULL);
         }
-        ((void (TC *)(void *, void *, float))VT(g_rs, 9))(g_rs, 0, 1.0f / 60.0f);
+        RStep(1000.0 / 60.0);
         {   /* APEX_Destructible's tick while GRB steps: read each chunk's velocity, write it back
              * (its speed clamp), and read the pose. Also the box debris. */
             int k; float v[3], m[12];
@@ -824,7 +924,7 @@ int main(int argc, char **argv)
             if (getenv("IMPMODE")) { imp[1] = (float)atof(getenv("IMPSCALE") ? getenv("IMPSCALE") : "3"); }
             ((void (TC *)(void *, void *, const float *, const float *, int, int))VT(boxes[12], 8))(boxes[12], 0, imp, at + 9,
                 getenv("IMPMODE") ? atoi(getenv("IMPMODE")) : 2, 1);
-            ((void (TC *)(void *, void *, float))VT(g_rs, 9))(g_rs, 0, 1.0f / 60.0f);
+            RStep(1000.0 / 60.0);
             ((void (TC *)(void *, void *))VT(g_rs, 10))(g_rs, 0);
             ((float *(TC *)(void *, void *, float *))VT(boxes[12], 11))(boxes[12], 0, v);
             DCheck(v[1] > 2.0f, "addForceAtPos(velocity change 3 m/s up) -> vy = %.2f", v[1]);
@@ -845,7 +945,7 @@ int main(int argc, char **argv)
         GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS *)&pm1, sizeof pm1);
         DCheck(pm1.PrivateUsage < pm0.PrivateUsage + 8 * 1048576, "%d CPU steps + interop with GRB idle: private memory %+.1f MB (%.0f ms)",
               idle, ((double)pm1.PrivateUsage - (double)pm0.PrivateUsage) / 1048576.0, Now() - t1);
-        ((void (TC *)(void *, void *, float))VT(g_rs, 9))(g_rs, 0, 1.0f / 60.0f);
+        RStep(1000.0 / 60.0);
         ((void (TC *)(void *, void *))VT(g_rs, 10))(g_rs, 0);
         ((void (TC *)(void *, void *, int))VT(g_rs, 8))(g_rs, 0, 0);
         printf("  GRB stepped again after the idle stretch\n");
@@ -853,6 +953,7 @@ int main(int argc, char **argv)
 
     CheckConvexMass();
     CheckChunkSleep();
+    if (g_setClock) CheckFrameRates();
 
     /* --- teardown --- */
     for (i = 0; i < D_NBOX; i++) ((void (TC *)(void *, void *, void *))VT(g_rs, 4))(g_rs, 0, boxes[i]);

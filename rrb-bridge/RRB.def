@@ -3,3 +3,4 @@ EXPORTS
     PrbCreatePhysicsSDK
     PrbReleasePhysicsSDK
     RrbDebugIsSleeping
+    RrbDebugSetClock

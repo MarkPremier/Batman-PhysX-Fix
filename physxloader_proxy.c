@@ -31,7 +31,7 @@
 #include <math.h>
 #pragma intrinsic(_ReturnAddress)
 
-#define FIX_VERSION "0.16.1"
+#define FIX_VERSION "0.18.1"
 #pragma comment(lib, "winmm.lib")
 #include <mmsystem.h>
 #include <pdh.h>
@@ -470,10 +470,12 @@ static void ProfRefreshModules(void)
 {
     HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, GetCurrentProcessId());
     MODULEENTRY32 me;
+    static unsigned char live[PROF_MAX_MODS];
     int n = 0;
     if (snap == INVALID_HANDLE_VALUE)
         return;
     me.dwSize = sizeof(me);
+    memset(live, 0, sizeof(live));
     if (Module32First(snap, &me)) {
         do {
             int i;
@@ -499,10 +501,18 @@ static void ProfRefreshModules(void)
                 }
                 g_pmCount++;
             }
+            if (i < PROF_MAX_MODS)
+                live[i] = 1;
             n++;
         } while (Module32Next(snap, &me));
     }
     CloseHandle(snap);
+    /* An unloaded DLL keeps its index (histograms) but not its addresses: another DLL can be
+     * loaded there. Before 0.18.1 the bridge's cooking DLL was reported as PhysXDevice.dll. */
+    if (n)
+        for (n = 0; n < g_pmCount; n++)
+            if (!live[n])
+                g_pm[n].base = g_pm[n].end = 0;
 }
 
 static int ProfModIndex(DWORD eip)
@@ -1084,6 +1094,8 @@ static PFN_CreateScene g_origCreateScene;
 static int g_cfgThreads; /* 0 off by default, -1 auto, n = internal worker threads */
 static int g_cfgFastPairs = 1; /* v0.6 lost-pair lookup fix */
 static int g_cfgFastHull = 1;  /* v0.9 SSE hull projection */
+static int g_cfgClothDamping = 1; /* v0.17 keep cloth damping inside PhysX's 0-1 range */
+static int g_cfgParticleLimits = 1; /* v0.18 higher limits for six smoke / steam effects */
 static int g_cfgQuickLoadFix = 1; /* v0.13 QuickLoad allocator thread check (Morgue crash) */
 static float g_cfgPaperMaxDist = 0.0f; /* v0.11 (off by default since v0.12.1): cap on fluid collision distance (PhysX units), 0 = off */
 static int g_cfgDebrisLog = 0;   /* v0.14: [Diagnostics] DebrisLog, CPU debris / force-field log */
@@ -1124,6 +1136,8 @@ static int ReadConfig(void)
     g_cfgFastPairs = (int)GetPrivateProfileIntA("PhysX", "FastPairLookup", 1, ini) != 0;
     g_cfgFastHull = (int)GetPrivateProfileIntA("PhysX", "FastHullProjection", 1, ini) != 0;
     g_cfgQuickLoadFix = (int)GetPrivateProfileIntA("PhysX", "QuickLoadThreadFix", 1, ini) != 0;
+    g_cfgClothDamping = (int)GetPrivateProfileIntA("PhysX", "ClothDampingFix", 1, ini) != 0;
+    g_cfgParticleLimits = (int)GetPrivateProfileIntA("PhysX", "ThickerSmoke", 1, ini) != 0;
     g_cfgPaperDiag = (int)GetPrivateProfileIntA("Paper", "Diagnostics", 0, ini) != 0;
     g_cfgDebrisLog = (int)GetPrivateProfileIntA("Diagnostics", "DebrisLog", 0, ini) != 0;
     GetPrivateProfileStringA("Paper", "MaxCollisionDistance", "0", buf, sizeof(buf), ini);
@@ -1432,6 +1446,59 @@ static void *__fastcall Hook_CreateActor(void *scene, void *edx, const void *des
     return g_origCreateActor(scene, edx, desc);
 }
 
+/* ---- v0.17: cloth damping ---------------------------------------------------------------
+ * The game sometimes calls NxCloth::setDampingCoefficient with a value outside 0-1. PhysX
+ * 2.8.1 then logs an error and keeps the old damping, so the cloth never gets the change.
+ * This passes the nearest allowed value instead. NpCloth vtable slot 7 (PhysXCore 2.8.1
+ * +1053c0); the hook goes in only if that function refers to its own error text. */
+#define VT_CLOTH_SETDAMPING (7 * 4)
+typedef void(__fastcall *PFN_ClothSetDamping)(void *cloth, void *edx, float v);
+static PFN_ClothSetDamping g_origClothSetDamping;
+static LONG g_clothDampTried, g_clothDampFixed;
+
+static void __fastcall Hook_ClothSetDamping(void *cloth, void *edx, float v)
+{
+    float use = v > 1.0f ? 1.0f : v < 0.0f ? 0.0f : v; /* NaN stays as it is: PhysX rejects it */
+    if (use != v && v == v) {
+        LONG n = InterlockedIncrement(&g_clothDampFixed);
+        if (n <= 20 || n % 100 == 0) {
+            char msg[260], where[64];
+            DescribeAddress(_ReturnAddress(), where, sizeof(where));
+            _snprintf(msg, sizeof(msg), "cloth damping #%ld: the game asked for %.4f on cloth %p, using %.1f (from %s)", n, v, cloth, use, where);
+            msg[sizeof(msg) - 1] = 0;
+            LogLine(msg);
+        }
+    }
+    g_origClothSetDamping(cloth, edx, use);
+}
+
+static void ClothDampingInstall(void *cloth)
+{
+    static const unsigned char head[] = {0x55, 0x8b, 0xec, 0x56, 0x8b, 0xf1, 0x8b, 0x4e, 0x0c, 0xe8};
+    static const char text[] = "NxCloth::setDampingCoefficient";
+    int ok = 0, i;
+    if (!g_cfgClothDamping || InterlockedExchange(&g_clothDampTried, 1))
+        return;
+    __try {
+        const unsigned char *fn = *(const unsigned char **)(*(char **)cloth + VT_CLOTH_SETDAMPING);
+        if (!memcmp(fn, head, sizeof(head)))
+            for (i = 0x60; i < 0xb0 && !ok; i++)
+                if (fn[i] == 0x68) { /* push offset "NxCloth::setDampingCoefficient: ..." */
+                    const char *s = *(const char *const *)(fn + i + 1);
+                    MEMORY_BASIC_INFORMATION mi;
+                    if (VirtualQuery(s, &mi, sizeof(mi)) && mi.Type == MEM_IMAGE && mi.State == MEM_COMMIT &&
+                        !strncmp(s, text, sizeof(text) - 1))
+                        ok = 1;
+                }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        ok = 0;
+    }
+    if (ok)
+        ok = PatchVtableSlot(cloth, VT_CLOTH_SETDAMPING, (void *)Hook_ClothSetDamping, (void **)&g_origClothSetDamping);
+    LogLine(ok ? "cloth damping fix: installed (values outside 0-1 are moved into range)"
+               : "cloth damping fix: not installed, this PhysX core's setDampingCoefficient doesn't match 2.8.1");
+}
+
 static void ClothRemember(void *scene, void *cloth, const unsigned char *d, LONG n);
 static void DumpDesc(const char *what, const void *desc, int bytes);
 
@@ -1439,6 +1506,8 @@ static void *__fastcall Hook_CreateCloth(void *scene, void *edx, const void *des
 {
     void *cloth = g_origCreateCloth(scene, edx, desc);
     LONG n = InterlockedIncrement(&g_cloths);
+    if (cloth)
+        ClothDampingInstall(cloth);
     if (desc && cloth)
         ClothRemember(scene, cloth, (const unsigned char *)desc, n);
     if (desc && (n <= 40 || n % 100 == 0)) {
@@ -1880,9 +1949,16 @@ static void *__fastcall Hook_CreateFluid(void *scene, void *edx, const void *des
     }
     NoteSceneFluid(scene);
     if (n <= 20 || n % 100 == 0) {
-        char msg[200], where[64];
+        char msg[260], where[64];
+        unsigned maxP = 0;
+        __try {
+            maxP = *(const unsigned *)((const unsigned char *)desc + 0x40); /* maxParticles */
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+        }
         DescribeAddress(_ReturnAddress(), where, sizeof(where));
-        wsprintfA(msg, "createFluid #%ld in scene %p -> %p (from %s)", n, scene, fluid, where);
+        _snprintf(msg, sizeof(msg), "createFluid #%ld in scene %p -> %p: limit %u particles, spacing %.1f, collision %.1f (from %s)",
+                  n, scene, fluid, maxP, rpm > 0.0f ? 50.0f / rpm : 0.0f, collDist * 50.0f, where);
+        msg[sizeof(msg) - 1] = 0;
         LogLine(msg);
         if (desc && n <= 4)
             DumpDesc("fluidDesc", desc, 0x200);
@@ -2165,6 +2241,24 @@ static void InstallQuickLoadFix(void *alloc)
         lstrcpyA(msg, "QuickLoad allocator thread fix (Morgue crash): NOT applied (allocator or PhysXExtensions.dll "
                       "is not the expected 2.8.1 QuickLoad build; nothing changed)");
     LogLine(msg);
+}
+
+#include "particle_limits.h"
+
+static void InstallParticleLimits(void)
+{
+    static volatile LONG done;
+    int r;
+    if (!g_cfgParticleLimits) {
+        LogLine("thicker smoke: off (ini ThickerSmoke=0)");
+        return;
+    }
+    if (InterlockedExchange(&done, 1))
+        return;
+    r = ParticleLimitApply((unsigned char *)GetModuleHandleA(NULL));
+    LogLine(r > 0   ? "thicker smoke: applied (higher particle limits for six smoke and steam effects)"
+            : r < 0 ? "thicker smoke: NOT applied (VirtualProtect failed)"
+                    : "thicker smoke: NOT applied (the game exe is not the expected build; nothing changed)");
 }
 
 /* called by the monitor thread every 2 s: logs QuickLoad activity when it changes */
@@ -3569,6 +3663,7 @@ void *__cdecl Proxy_NxCreatePhysicsSDK(unsigned ver, void *alloc, void *out, con
             InstallLostPairsFix();
             InstallHullFix();
             InstallQuickLoadFix(alloc);
+            InstallParticleLimits();
             if (PatchVtableSlot(sdk, VT_SDK_CREATESCENE, (void *)Hook_CreateScene, (void **)&g_origCreateScene)) {
                 wsprintfA(msg, "createScene hook installed (CPU worker threads setting: %d, multi-SAP %s)", g_cfgThreads,
                           !g_cfgMultiSap ? "off" : g_cfgBoundsOk ? "on" : "on but bounds missing");

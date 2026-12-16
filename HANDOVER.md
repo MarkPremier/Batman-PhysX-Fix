@@ -1,9 +1,10 @@
 # Arkham Asylum PhysX Fix: handover
 
-**Current state (2026-12-07).** Proxy v0.16.1 is installed with local bridge v0.4.6
-and `KeepWeightlessDebris=1`. The v0.4.5 replay verified retention in Scarecrow 2.
-Version 0.4.6 applies it to matching debris on other levels and uses the stock
-allocation size cutoff. The release tag for this build is `v0.16.1-bridge0.4.6`.
+**Current state (2026-12-16).** Proxy v0.18.1 and bridge v0.4.9 are installed and published as the pre-release
+`v0.18.1-bridge0.4.9`. New since `v0.16.1-bridge0.4.6`: cloth damping fix (0.17.0), thicker smoke (0.18.0), profiler name fix
+(0.18.1), real-time debris speed above 64 fps (bridge 0.4.8) and the shape cache (bridge 0.4.9). All have had at least one clean
+game run; the smoke change was played with one of its six effects (cave fog). `KeepWeightlessDebris=1` as before.
+Open: the remaining stutters are mostly waits in the NVIDIA driver (last section).
 
 State as of 2026-12-07 16:15: **GPU bridge work SHELVED ("put this on ice")** after the v0.3.1 run still looked
 glitchy. v0.3.1 stays installed as `Binaries\RRB.dll`; the user chose to keep it while the work is shelved.
@@ -1038,3 +1039,205 @@ Logs: `rrb-bridge/game-run-v0.4.3.log` and `-proxy.log`. Bridge v0.4.3, `PhysXCo
   Removed the experimental size-routing patch from source and its INI setting.
   `KeepWeightlessDebris=1` remains enabled. Archived the experimental binary
   and both replay logs under `rrb-bridge/`.
+
+## Proxy v0.17.0 and bridge v0.4.8: debris speed above 60 fps, cloth damping (2026-12-16)
+
+User: "any other fixes you can think of", then "Yes, build both". Built, tested and installed.
+**Not yet run in game. Not committed, pushed or released.**
+
+**Debris speed (bridge v0.4.8, `[Bridge] RealTimeDebrisSpeed=1`, default on)**
+- APEX_RRB passes 1/60 to `RrbScene::simulate` once per rendered frame. At the 62 fps cap that is
+  right; at 120 fps the debris lived 2.00 s per real second (measured in rrbdrive with
+  `RRB_FIXED_STEP=1`).
+- `RealTimeStep()` in `rrb_bridge.c` averages the time between the last 16 GRB steps. Each frame
+  counts for at most 1/30 s, so a hitch or pause can't throw debris forward. If the mean is under
+  15.5 ms (about 64.5 fps), the step is that mean; otherwise it is APEX's 1/60, unchanged.
+- It uses wall-clock time, not the CPU scene's, so debris still don't slow in the game's slow motion
+  (the stock GPU rule the user chose in v0.4.0). Below 60 fps debris still slow down, as in stock:
+  longer or extra steps would cost most exactly when the game is already slow.
+- `RRB_CPU_TIME` still takes priority. `RRB_FIXED_STEP` or the ini at 0 restores the old step.
+- The 600-frame log line now also gives the time the game was blocked in GRB's fetch and the mean
+  debris step. "about N fps, debris step ..." is logged when the mode changes.
+- Tests: rrbdrive 73/73 (51 old checks, 22 new). The new ones cover 30, 60, uneven 62, 75, 120,
+  uneven 144 and 240 fps on a virtual clock (`RrbDebugSetClock`, a new test export): coasting speed,
+  force-field and gravity acceleration, rest height, sleeping and a 2 s hitch. One check runs on the
+  real clock at 120 fps. At 60 fps the output of the 51 old checks is identical to v0.4.6.
+
+**Cloth damping (proxy v0.17.0, `[PhysX] ClothDampingFix=1`, default on)**
+- The logs show "NxCloth::setDampingCoefficient: dampingCoefficient must be 0-1!" in many runs.
+  PhysX rejects the call and the cloth keeps its old damping.
+- The proxy hooks NpCloth vtable slot 7 (core +1053c0) at the first createCloth and moves the value
+  to 0 or 1. It installs only if the function refers to its own error text. NaN is passed through.
+- **Unknown until a game run:** which values the game asks for. The log says so: "cloth damping #N:
+  the game asked for X on cloth ...". If that error still appears with the fix installed, the value
+  is NaN. If cloth looks wrong (stiff or slow), set `ClothDampingFix=0` and look at the values.
+- Test: `tests\clothtest.cmd` (real 2.8.1 cloth; fix on, off, and with no ini) passes.
+
+**Installed:** `Binaries\RRB.dll` MD5 `5301047612A305F14E52D38D038C9FE2`, `Binaries\PhysXLoader.dll` MD5
+`1CF9C790B4E21CF01249D69A0835263F`; the same files are in `install\`. Both keys were added to the installed ini.
+**Rollback:** `rrb-bridge\RRB-v0.4.6.dll`, `original-backup\PhysXLoader-v0.16.1.dll` and
+`original-backup\ArkhamPhysXFix-v0.16.1-installed.ini`. The last v0.4.6 bridge log is kept as
+`rrb-bridge\game-run-v0.4.6-last.log`.
+
+**Next:** a game run. At the normal cap, check that debris look as before and read the cloth damping lines.
+The high-frame-rate part needs a run with the frame cap raised. Leaving the Morgue after Scarecrow 1 would
+also test the QuickLoad fix: across 137 log samples it has never had to step in.
+
+**Other idea, not built:** some fluids reach their particle limit ("addParticles: ... maximum reached", up to 857
+refused calls in 10 s). The game allocates the particle buffers itself, so raising maxParticles needs care.
+
+**Build note (2026-12-16):** the user's PATH has a stray `"` after `GitHub CLI`, which breaks vcvars32.bat
+("\Windows was unexpected at this time"). Strip it in the shell first: `$env:Path = $env:Path -replace '"',''`.
+
+**Test setup (2026-12-16):** at the user's request the frame cap is raised for the next run: `MaxSmoothedFrameRate` 62 -> 120 in
+`Documents\Square Enix\Batman Arkham Asylum GOTY\BmGame\Config\BmEngine.ini` (backup `BmEngine.ini.bak-62fps` next to it). Put it
+back to 62 after the test. If the log still shows about 62 steps per second, the game rebuilt the file.
+
+**Saves (2026-12-16):** at the user's request all four slots were copied to `save-backup/slots-2026-12-16_*`, then slot 1 (`Save0.sgd`)
+was replaced with "First Scarecrow Nightmare" from the user's save pack, to test leaving the Morgue. Restore slot 1 only if asked.
+
+## v0.17.0 / v0.4.8 game run: Scarecrow 1 to the Morgue exit at 120 fps (2026-12-16 20:47-20:53)
+
+Logs: `rrb-bridge\game-run-v0.4.8.log` and `game-run-v0.4.8-proxy.log`. The user loaded the pack's "First Scarecrow
+Nightmare" from slot 1 with the cap at 120, then played on. No crash, exception, Windows error or driver reset.
+
+- **Frame rate:** median 118-119 fps. Worst frame in the nightmare 27.9 ms. After it, five loads/streaming
+  moments of 114-257 ms and one of 43 ms.
+- **Debris step:** 8.37-8.40 ms average through the nightmare (the old build would have used 16.67 ms, twice the
+  speed). About 1,000 GPU chunks, mean speed about 17 u/s. The game was blocked in GRB's fetch for only 0.2 ms per
+  frame (max 5.7 ms after loading), so one GPU step per frame is affordable at 120 fps. 0 queue errors.
+  All GPU chunks went when the nightmare ended (20:51:19); the bridge had nothing to step after that.
+- **Cloth:** 25 sheets were created; 11 had a damping request, every one for **10.0**, now set to 1.0. No PhysX rejection
+  left. The caller (exe +606350) limits bending and stretching to 0-1 itself and leaves damping out, so limiting
+  it to 1 matches the game's own handling. The same function turns the cloth's damping flag on or off from a mesh
+  setting (+1A8 bit 1). The log doesn't show that flag, so a visible effect is unproven.
+- **Morgue crash fix:** 981 load-mode starts, 0 other-thread allocations, 0 full arenas. It never had to step in,
+  so the run doesn't prove it. The save went from 10/42 to 11/42 in Medical.
+- The frame cap is back at 62 (the game had kept the file at 120). Slot 1 now holds the user's test progress; the
+  original is in `save-backup\slots-2026-12-16_2046`.
+- **User verdict:** debris and cloth "looked right". Next: commit and pre-release, only with the user's OK.
+
+## Particle limits ("maximum reached") - investigated 2026-12-16, built as proxy v0.18.0 (next section)
+
+Every PhysX particle effect is a `PhysXParticleSystem` object with its own `MaxParticles` (config object +30h; the
+game's editor code limits it to 1-32767, default 32767). When an effect is full, PhysX refuses new particles. The
+game only retires old ones when the total over **all** effects passes `ParticlesLodMax` (15000, WorldInfo default).
+
+Read from all 2596 packages: 98 effect/map entries. Worst-case demand = spawn rate x average lifetime x placed
+emitters, all near (LOD 0). Effects spawned by script are not counted. Only these want more than their limit:
+
+| Map | Effect | Limit | Wants |
+|---|---|---|---|
+| Cave_C1 | SteamFog_Cave_C1 | 3000 | 5950 |
+| Max_A1 | coldsmoke_fall | 6800 | 11250 |
+| Max_A1 | ColdSmoke01 | 3000 | 4940 |
+| Cell_B2 | Smoke_Grate_Cell_B2 | 2000 | 2625 |
+| Max_C1 | Smoke_C1 (steam pipes) | 3000 | 3712 |
+| Cell_B3 | ColdSmoke_Cell_B2 | 3000 | 3510 |
+
+The 18:20 refusals in the 18:18 session were Max_C1's steam pipes (descriptor: 3000, rest 10, collision 25). The
+effects in the 23:20 session and at 18:31 are unknown. The original game has these limits on every PC, so raising
+them is an enhancement, not a compatibility fix.
+
+**How it could be done:** the constructor at exe +A0A0A0 (`FPhysXParticleSystem`, config = [ebp+8], this = ecx) sizes all
+per-particle buffers from config +30h, and the later users (+9F17E0, +9FBD60, +9FC0D0, +A00E40, +A06530) read the same field.
+Raise the field at entry, before the allocations. createFluid is too late: the buffers exist by then. The change
+must be safe to repeat (old value -> fixed new value, never a multiplication), because the fluid is created again
+from the same config and buffers at +A0AEB0. Other maps already run this code at 32767. Check the function bytes first.
+
+## Proxy v0.18.0: `ThickerSmoke` (2026-12-16, user said "Yes, build it")
+
+- **Code:** `particle_limits.h`, `InstallParticleLimits` in `physxloader_proxy.c`, ini `[PhysX] ThickerSmoke` (default 1).
+- **How:** the rel32 of the only call to the `FPhysXParticleSystem` constructor (exe +A114C5 -> +A0A0A0) is redirected to
+  `ParticleLimitHook`, which raises the effect's MaxParticles and then calls the original. It goes in only if SizeOfImage and four
+  code signatures match. Nothing else in the exe changes, and the file on disk is not touched.
+- **Rules** (limit / spacing / collision distance -> new limit): 3000/17/15 -> 6600, 6800/10/55 -> 12400, 3000/10/20 -> 5500,
+  2000/15/15 -> 3000, 3000/10/25 -> 4200, 3000/25/15 -> 4000. No raised value matches a rule, so it can't be raised twice.
+- Effects with the same three values on other maps are raised too (Max_B1, B3, C5, S3, Medical_A, B5, Cave_B5, C6). They want
+  no more than their old limit, so they should look the same. Cave_B5's IvyPodFog wants exactly 3000.
+- All effects together are still held to about 15000 by the game. Max_A1 can ask for 16190, so there the game may retire old smoke.
+- **Log:** "thicker smoke: applied ...", "particle limit #N: old -> new ...", and createFluid lines now show limit, spacing and
+  collision distance.
+- **Test:** `tests\limittest.cmd` maps the installed exe's code at 0x400000 in a helper process (the game's entry point never runs), with
+  stand-ins for the allocator, scene and SDK, and runs the real +A11450 -> +A0A0A0 path. 556/556: buffer sizes and PhysX's limit follow
+  the new value, creating an effect three times is stable, nine other effect setups are untouched, and a changed exe is refused.
+  clothtest, fftest and debristest pass with the v0.18.0 DLL.
+- **Installed:** PhysXLoader.dll MD5 0FEC271464C8A058DED754BB399806A0. Rollback: `original-backup\PhysXLoader-v0.17.0.dll` and
+  `original-backup\ArkhamPhysXFix-v0.17.0-installed.ini`.
+- **Next:** a game run near one of the six effects. Max_C1 is confirmed from the logs. "maximum reached" should be gone there.
+- **Save for the test (2026-12-16):** slots copied to `save-backup\slots-2026-12-16_2146`, then slot 1 replaced at the user's request with the new pack's
+  "Sewer/Right Before Cutscene Of The Main Sewer Junction" (about 980 units from the first Cave_C1 fog emitter).
+
+## v0.18.0 game run: cave fog (2026-12-16 21:47-21:51), and the traversal stutters
+
+Logs: `rrb-bridge\game-run-v0.18.0-proxy.log` and `game-run-v0.18.0-bridge.log`. Slot 1, "Right Before Cutscene Of The Main Sewer Junction".
+No crash, exception, Windows error or PhysX rejection. The user: "They look fine, but I noticed some small stutters when traversing".
+
+- **ThickerSmoke works:** "particle limit #1: 3000 -> 6600 for an effect set up like steam fog (Cave_C1)", the fluid was created with
+  6600, no "maximum reached". PhysX results took about 1.5 ms per frame in the fog (0.9 before it); 61-62 steps per second throughout.
+- **Stutters: five single long frames** in 80 s of play: 172 ms (21:50:22), 133 (21:51:01), 134 (:07), 159 (:11) and 70 (:26), all while the
+  game streamed the next area. The fog isn't the cause: at 21:50:22 its whole setup fits in a 27 ms gap in the bridge log.
+- **Cause of 21:51:01 and 21:51:11: the bridge.** `CookTriangles` cooks one static level mesh (12,394 verts, 23,907 tris) on the game
+  thread, and cooks it AGAIN when the player comes back (new mesh address, so `ConvertGameMesh`'s cache misses; no log line until it's
+  done). About 390 convex hulls follow in the same burst (about 42 ms).
+  - Measured outside the game (bridge code, 2.8.1 cooking DLL): 12,210 verts / 23,980 tris cook in **135 ms**; creating the mesh from
+    already cooked data takes **0.6 ms**. 390 hulls of 14 points: 36 ms.
+  - Present in every bridge version and in the published release.
+- The other three are mostly the game's own streaming (bridge share roughly 20-40 ms each).
+- **Profiler trap:** "PhysXDevice.dll" in the CPU profile from bridge v0.4.3 on is really the private cooking DLL.
+  `ProfRefreshModules` never drops unloaded modules, and the copy lands on PhysXDevice's old address. `PhysXCooking284.dll` had the
+  same share in v0.4.2, so v0.4.3 was not a regression.
+- **Proposed (built as bridge v0.4.9, next section):** keep the cooked data, keyed by the geometry (full compare or strong hash, plus cooking DLL digest), in memory and
+  on disk. That removes the second cook and, from the second visit on, the first. A first visit still cooks once unless it's done on
+  another thread. Also drop unloaded modules from the profiler's table.
+
+## Bridge v0.4.9: shape cache, and proxy v0.18.1 (2026-12-16, user said "Yes, build it")
+
+- **Code:** `rrb-bridge\shape_cache.h`, `CookMesh` and `StartShapeCache` in `rrb_bridge.c`. Ini `[Bridge] ShapeCache` (default 1).
+  Test env: `RRB_NO_SHAPE_CACHE`, `RRB_SHAPE_CACHE_DIR`.
+- **How:** an entry is the exact byte stream the cooking DLL wrote. The key is the SHA-256 of the kind, descriptor fields, all points and
+  triangles, the cooking DLL's SHA-256 and the current `NxCookingParams` (GRB changes those). Used for level hulls and meshes, and for
+  APEX chunk hulls (`registerConvexMesh`).
+- **File:** `%TEMP%\ArkhamPhysXFix\shapes-<hash>.bin`, append only, SHA-256 per record. Loading cuts the file at the first bad record.
+  One writer; a second game runs from memory. 32 MB limit, then nothing more is added (the log says "full").
+- **Not fixed:** the first time a shape is seen it is still cooked on the game thread. GRB's own work per actor and the game's streaming remain.
+- **New log lines:** "shape cache: on, N shapes loaded"; "level shapes: X ms on the game thread this frame: N cooked, N from the shape
+  cache" (frames of 5 ms or more); triangle meshes show cooked/cached and the time. Hull lines stop after 20 (each one was flushed to disk).
+- **Proxy v0.18.1:** only the profiler fix; unloaded DLLs no longer keep their addresses. "PhysXDevice.dll" should be gone from the CPU profile
+  and the private cooking DLL shown under its own name.
+- **Tests:** `tests\cooktest.cmd` 54/54: 402 shapes 208 ms first, 2.5 ms after; saved bytes equal a fresh cook; changed points, triangle order
+  and cooking settings miss; damaged, cut-off, foreign, locked and missing files are safe. rrbdrive 73/73 with the cache off, cold and warm;
+  the outputs differ only in addresses and timings. limittest 556/556, clothtest, fftest and debristest pass.
+- **Installed** (also in `install\`): RRB.dll MD5 41C4A94A35479E5103766892AFEAA897, PhysXLoader.dll MD5 20CAE2A3464840AD43134C0D0DB9E776.
+  Rollback: `rrb-bridge\RRB-v0.4.8.dll`, `original-backup\PhysXLoader-v0.18.0.dll`, `original-backup\ArkhamPhysXFix-v0.18.0-installed.ini`.
+- **Next:** a game run. Slot 1 has autosaved into Cave_C1. Walk to the next area, back, and there again; then quit, start again and repeat. Expected: the 23,907-triangle
+  mesh "cooked" once, "from the shape cache" afterwards and in the second session.
+
+### v0.4.9 game run, 2026-12-16 22:02-22:04 (one launch only, cache file empty at the start)
+
+- User: "it still seems to be ther". Logs: `rrb-bridge\game-run-v0.4.9.log` and `game-run-v0.4.9-proxy.log`. Ended normally.
+- **The cache works within a session:** the 23,907-triangle mesh took 114 ms the first time (22:03:58) and 2.2 ms on the return (22:04:29).
+- **First visits still cook:** 22:03:48 (80.8 ms of cooking in a 355 ms frame), 22:03:58 (112.7 of 135 ms), 22:04:03 (24.2 of 148 ms). All of that is now in
+  the cache file, so a second launch should skip it. **That launch hasn't been played.**
+- **What is left on return trips:** 22:04:29 (83 ms; the same spot was 159 ms in the 0.18.0 run) and 22:04:35 (93 ms, about 18 ms of it bridge work). In both
+  seconds the render thread waits in the NVIDIA driver (`nvd3dum.dll+13d0cd`, about 90 / 60 ms of samples) and the game thread waits at
+  `ShippingPC-BmGame.exe+1104807` (about 70 / 30 ms), probably for the render thread. Normal seconds have almost none (mean 0.2 ms).
+  The same driver wait is in the long frames of cpu-reference v0.15 and v0.16, so it doesn't need GPU debris. What the driver waits for is **not known**
+  (resource creation or upload while streaming is a guess). Samples are 1% = 10 ms, so these are rough.
+- **Next:** the second launch. If the return-trip stutters still bother the user, time the D3D9 calls made in long frames before trying any fix.
+
+### v0.4.9 second launch, 2026-12-16 22:09-22:10 (cache file from the first launch)
+
+- User: "I notixced one bug stutter". Logs: `rrb-bridge\game-run2-v0.4.9.log` and `game-run2-v0.4.9-proxy.log`. Ended normally.
+- **The cache works after a restart:** 681 shapes loaded, **0 cooked in the whole run**. The big mesh took 2.1 and 2.6 ms.
+- **Long frames in play (first launch -> this one):** 22:09:41, about 4 s after the load (355 -> 353 ms); 22:09:56 (148 -> 102); 22:10:15 (83 -> 67);
+  22:10:33 (93 -> 102). The 135 ms frame at the big mesh is gone. The user didn't say which one they felt; 353 ms is by far the longest.
+- **The 353 ms frame:** the render thread waits about 320 ms in the NVIDIA driver (`nvd3dum.dll+13d0cd`). Meanwhile the driver's worker thread runs NVIDIA's
+  shader compiler (`nvgpucomp32.dll`), about 150 ms of samples. The bridge used 34.6 ms in that frame, with 1,274 shapes from the cache.
+- **It repeats every launch:** compiler time shows up at the same points in all three cave runs of 2026-12-16 and in cpu-reference v0.16
+  (about 180 ms in a 348 ms frame), so it isn't caused by GPU debris.
+- **No disk cache seen:** no file in the NVIDIA or D3DSCache folders was written during the three runs, so the driver seems to compile this game's shaders
+  again on every launch. That is an inference, not proven.
+- **Not explained:** the 67-102 ms frames also wait in the driver but show little or no compiling (the log lists only the three busiest threads).
+- **Idea, not built:** record the shader and state combinations the game draws with, and draw them off screen during loading. It needs D3D9 hooks, is
+  riskier than anything in the proxy so far, and would only help the compile part.
