@@ -1241,3 +1241,76 @@ No crash, exception, Windows error or PhysX rejection. The user: "They look fine
 - **Not explained:** the 67-102 ms frames also wait in the driver but show little or no compiling (the log lists only the three busiest threads).
 - **Idea, not built:** record the shader and state combinations the game draws with, and draw them off screen during loading. It needs D3D9 hooks, is
   riskier than anything in the proxy so far, and would only help the compile part.
+
+### Shader setting test, 2026-12-16 22:18-22:20 (`bInitializeShadersOnDemand=False`, after the release)
+
+- Changed at the user's request in the user's `BmEngine.ini`, `[Engine.ISVHacks]` (backup beside it: `BmEngine.ini.bak-shaders-on-demand`). The game ships
+  `True`; the stock engine file (`Engine\Config\BaseEngine.ini`) has `False`. The game kept the value. User: "seems better".
+- Logs: `rrb-bridge\game-run3-v0.4.9.log` and `game-run3-v0.4.9-proxy.log`. No crash or exception.
+- **Longest frames, previous run -> this run:** about 4 s after the load 353 -> 165 ms; next area (1,255-vertex mesh) 102 -> 37 ms.
+- Compiler samples (`nvgpucomp32.dll`) moved earlier: 22:19:12, :13 and :15 (150, 130, 80 ms) in frames of at most 32 ms, then about 120 ms in the 165 ms frame.
+- Scene creation to the level's statics: 4.3 s, against 3.5 s before, so loading may be about 1 s longer.
+- **Not tested:** the way back (the two return pauses were 67 and 102 ms); this run has no return trip. One run only, memory use not measured.
+- It's a game setting, not part of the release. The README doesn't mention it yet.
+- **Next test:** slot 1 replaced at the user's request with the pack's "After Scarecrows Third Nightmare" (steam pipes, Max_C1); all slots copied to `save-backup\slots-2026-12-16_2221` first. Expect "particle limit: 3000 -> 4200" in the log.
+
+### Steam pipes run, 2026-12-16 22:22-22:29 (pack save "After Scarecrows Third Nightmare", shader setting still `False`)
+
+- User: "looks good". Logs: `rrb-bridge\game-run4-v0.4.9.log` and `game-run4-v0.4.9-proxy.log`. No crash or exception.
+- `ThickerSmoke`: steam pipes (Max_C1) 3000 -> 4200, limit accepted. Second of the six effects seen in game.
+- **Pauses:** 256 ms once after loading, 169 ms of it the bridge (251 new shapes cooked in 68 ms, 1,283 level actors added). After that no frame over 37 ms
+  apart from one that can't be judged (next line), including three returns to the same area (22:23:27, 22:29:06, 22:29:32).
+- The 312 s without physics steps (22:23:44-22:28:55) was a pause or menu screen: the frame limiter ran, GPU 4%, no disk reads. 133 shapes (51.6 ms) were cooked as
+  play resumed, so a pause there would be hidden in that number.
+- **Next:** slot 1 now has the pack's "Right Before Getting To Harleys Hostages Boss" (Cell_B3, 3000 -> 4000). Slots copied first to `save-backup\slots-2026-12-16_2230`.
+
+### Cell Block smoke run, 2026-12-16 23:12-23:15, and the user's video (smoke hidden by the wall)
+
+- Save: "Right Before Getting To Harleys Hostages Boss". Logs: `rrb-bridge\game-run5-v0.4.9.log` and `game-run5-v0.4.9-proxy.log`. No crash or exception.
+- `ThickerSmoke`: cold smoke (Cell_B3) 3000 -> 4000, limit accepted. Third of the six effects seen in game.
+- **Pauses:** 341 ms and 101 ms right after the load (203 ms of the first is the bridge: 466 new shapes cooked in 121 ms, 1,558 level actors).
+  The 12.8 s and 10.5 s gaps are the user's pause screen around the recording.
+- **The video:** smoke pours down a wall in Cell_B3. Facing the corner it covers the wall. As the camera turns left, whole wall pieces (stained lower wall, with
+  straight edges and a cut-out for a box) show at full contrast in front of the smoke. The left piece flips first (7.13-7.20 s), the big one at
+  about 7.5 s, and both flip back when the camera turns back (9.3-9.5 s).
+- **Reading:** draw order. A see-through dirt layer on the wall and the smoke are sorted as whole objects by distance, and the order swaps with the camera angle.
+  Inferred from the video; not checked in the renderer. Neither the proxy nor the bridge changes drawing, so it should be in the original game too, but nobody
+  has compared. Test: same spot with `ThickerSmoke=0`.
+- Smoke effects not yet seen in game: the grates (Cell_B2) and both Max_A1 effects.
+- **Compared 23:18-23:20 with `ThickerSmoke=0`** (log `rrb-bridge\game-run6-v0.4.9-proxy.log`: "thicker smoke: off", both cold smoke limits 3000). User: "it still
+  happens". So `ThickerSmoke` doesn't cause the wall flaw. Still not compared without the proxy and bridge, or with `bInitializeShadersOnDemand=True`.
+- Same load with the shapes cached: the pause after loading was 221 ms (341 ms the first time), the bridge's part 86.8 ms (203 ms), 0 cooked.
+- `ThickerSmoke=1` again in the installed ini afterwards, at the user's request, for one more look.
+
+## Proxy v0.19.0: `GrimeBehindSmoke` (2026-12-16, user: "Can you see if you can fix the issue")
+
+- **State:** built, tested outside the game, installed in `Binaries\` and `install\` (MD5 A519F1BA1A06F1DF9783EFBC3B7E639D). Seen in game and
+  released (see the end of this section). Rollback: `original-backup\PhysXLoader-v0.18.1.dll` and
+  `ArkhamPhysXFix-v0.18.1-installed.ini`, or `GrimeBehindSmoke=0`.
+- **Cause of the wall flaw:** the dirt is a flat translucent sheet (mesh `FX_Grime_Plane01`, also `FX_Grime_FakeA02`). One with `FX_Grime_Plane02_m` is at
+  [4126,-5894,322], right at the `ColdSmoke_Cell_B3_BlueGreen` emitter [4124,-5883,464]. The game sorts translucent objects whole, so sheet and smoke swap order
+  as the camera turns. That is the original game's sorting; neither the proxy nor the bridge touched it. (Not compared without them in game.)
+- **The sort** (`ShippingPC-BmGame.exe`, RVAs): `+729680` adds an object to the list (entry: object, priority, distance), `+70bdb0` sorts by priority (signed, lowest
+  first), then far to near. The priority is `TranslucencySortPriority` (component +140h), copied to `FPrimitiveSceneInfo` +28h by its constructor
+  `+6de990`, called only from `+6f4693`.
+- **All packages:** 19,894 such sheets in 215 packages. The developers gave 524 of them priority -1 and 716 priority 2; most have none.
+- **Fix** (`grime_order.h`): redirects that one call; after the constructor, sheets without their own priority get -1 in the renderer's copy. Needs the exact
+  class `UStaticMeshComponent`, a mesh named `FX_Grime_*` and only `FX_Grime_*` materials (or none = the mesh's own), because the same mesh also carries light beams,
+  trees, blood and signs. The smoke's own order isn't changed. 11 code signatures are checked first.
+- **Offsets found:** UObject Name +20h, component StaticMesh +1b4h, Materials +1a4h/+1a8h, name table at VA 26a1c74 (entry text at +10h).
+- **Test:** `tests\grimetest.cmd` runs the game's own constructor and sort: 946 checks pass; the sheet is drawn over the smoke in 2 of 4 views without the fix, 0 of 4 with
+  it. limittest still 556/556.
+- **Possible side effects to look for:** blood, puddles and posters lying on grime are now always drawn over it; sheets with the developers' priority 2 still
+  draw over smoke.
+- **In the log:** "grime behind smoke: applied" and "grime sheets: N drawn before smoke so far" (first one, then every 1000).
+- **In-game check:** slot 1 (Harley save), the same corner, turn the camera left and back.
+- **In-game check, 2026-12-16 23:32-23:33** (logs `rrb-bridge\game-run7-v0.4.9*.log`): user "looks good" at the Harley save. Log: "grime behind smoke: applied", "grime
+  sheets: 1 drawn before smoke so far", cold smoke limit 3000 -> 4000. No crash or exception. Longest frame after the load 226 ms (bridge 86.7 ms, 0 cooked). Short run
+  (about 24 s in the level); blood, puddles and posters weren't commented on separately.
+- **Next:** slot 1 now has the pack's "Right Before Saving Quincy Sharp" (Cell_B2, smoking floor grates, 2000 -> 3000; MD5 E5761261FD2FA330F5E80A5680279138). Slots
+  copied first to `save-backup\slots-2026-12-16_2335`; slots 2-4 unchanged.
+- **Grates run, 2026-12-16 23:35-23:39** (logs `rrb-bridge\game-run8-v0.4.9*.log`): `ThickerSmoke` 2000 -> 3000 for the Cell_B2 grates and 3000 -> 4000 for a second cold
+  smoke effect there, both accepted: fourth of the six effects seen in game. No crash, exception or error. 162 ms right after the load (185 shapes cooked in 39 ms), then
+  nothing over 60 ms in play; 111 ms when leaving. The 31.7 s gap is a pause screen. The user reported no flaw, and didn't comment on the look in detail.
+- Still not seen in game: both Max_A1 cold smoke effects.
+- **Release:** the user asked to push and publish this version as it is ("Push this and publish it"): pre-release `v0.19.0-bridge0.4.9`.

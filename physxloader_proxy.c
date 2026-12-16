@@ -31,7 +31,7 @@
 #include <math.h>
 #pragma intrinsic(_ReturnAddress)
 
-#define FIX_VERSION "0.18.1"
+#define FIX_VERSION "0.19.0"
 #pragma comment(lib, "winmm.lib")
 #include <mmsystem.h>
 #include <pdh.h>
@@ -1096,6 +1096,7 @@ static int g_cfgFastPairs = 1; /* v0.6 lost-pair lookup fix */
 static int g_cfgFastHull = 1;  /* v0.9 SSE hull projection */
 static int g_cfgClothDamping = 1; /* v0.17 keep cloth damping inside PhysX's 0-1 range */
 static int g_cfgParticleLimits = 1; /* v0.18 higher limits for six smoke / steam effects */
+static int g_cfgGrimeOrder = 1;     /* v0.19 flat grime sheets are drawn before smoke */
 static int g_cfgQuickLoadFix = 1; /* v0.13 QuickLoad allocator thread check (Morgue crash) */
 static float g_cfgPaperMaxDist = 0.0f; /* v0.11 (off by default since v0.12.1): cap on fluid collision distance (PhysX units), 0 = off */
 static int g_cfgDebrisLog = 0;   /* v0.14: [Diagnostics] DebrisLog, CPU debris / force-field log */
@@ -1138,6 +1139,7 @@ static int ReadConfig(void)
     g_cfgQuickLoadFix = (int)GetPrivateProfileIntA("PhysX", "QuickLoadThreadFix", 1, ini) != 0;
     g_cfgClothDamping = (int)GetPrivateProfileIntA("PhysX", "ClothDampingFix", 1, ini) != 0;
     g_cfgParticleLimits = (int)GetPrivateProfileIntA("PhysX", "ThickerSmoke", 1, ini) != 0;
+    g_cfgGrimeOrder = (int)GetPrivateProfileIntA("PhysX", "GrimeBehindSmoke", 1, ini) != 0;
     g_cfgPaperDiag = (int)GetPrivateProfileIntA("Paper", "Diagnostics", 0, ini) != 0;
     g_cfgDebrisLog = (int)GetPrivateProfileIntA("Diagnostics", "DebrisLog", 0, ini) != 0;
     GetPrivateProfileStringA("Paper", "MaxCollisionDistance", "0", buf, sizeof(buf), ini);
@@ -2259,6 +2261,24 @@ static void InstallParticleLimits(void)
     LogLine(r > 0   ? "thicker smoke: applied (higher particle limits for six smoke and steam effects)"
             : r < 0 ? "thicker smoke: NOT applied (VirtualProtect failed)"
                     : "thicker smoke: NOT applied (the game exe is not the expected build; nothing changed)");
+}
+
+#include "grime_order.h"
+
+static void InstallGrimeOrder(void)
+{
+    static volatile LONG done;
+    int r;
+    if (!g_cfgGrimeOrder) {
+        LogLine("grime behind smoke: off (ini GrimeBehindSmoke=0)");
+        return;
+    }
+    if (InterlockedExchange(&done, 1))
+        return;
+    r = GrimeOrderApply((unsigned char *)GetModuleHandleA(NULL));
+    LogLine(r > 0   ? "grime behind smoke: applied (flat grime sheets are drawn before smoke)"
+            : r < 0 ? "grime behind smoke: NOT applied (VirtualProtect failed)"
+                    : "grime behind smoke: NOT applied (the game exe is not the expected build; nothing changed)");
 }
 
 /* called by the monitor thread every 2 s: logs QuickLoad activity when it changes */
@@ -3664,6 +3684,7 @@ void *__cdecl Proxy_NxCreatePhysicsSDK(unsigned ver, void *alloc, void *out, con
             InstallHullFix();
             InstallQuickLoadFix(alloc);
             InstallParticleLimits();
+            InstallGrimeOrder();
             if (PatchVtableSlot(sdk, VT_SDK_CREATESCENE, (void *)Hook_CreateScene, (void **)&g_origCreateScene)) {
                 wsprintfA(msg, "createScene hook installed (CPU worker threads setting: %d, multi-SAP %s)", g_cfgThreads,
                           !g_cfgMultiSap ? "off" : g_cfgBoundsOk ? "on" : "on but bounds missing");

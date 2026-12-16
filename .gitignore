@@ -38,6 +38,7 @@ tests/debris-run/
 tests/ff-run/
 tests/cloth-run/
 tests/limit-run/
+tests/grime-run/
 tests/cook-run/
 rrb-bridge/RRB-v*.dll
 
